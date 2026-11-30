@@ -1,0 +1,30 @@
+# ── Node ──
+node_modules/
+dist/
+
+# ── Env ──
+.env
+.env.local
+.env.*.local
+
+# ── IDE ──
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── OS ──
+.DS_Store
+Thumbs.db
+
+# ── Build & Test Artifacts ──
+*.tsbuildinfo
+.vite/
+test-results/
+playwright-report/
+.eslintcache
+
+# Protect all environment files except the example
+.env.*
+!.env.example
+

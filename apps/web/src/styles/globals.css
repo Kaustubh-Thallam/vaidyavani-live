@@ -1,0 +1,115 @@
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --color-cream: #FFFCE8;
+    --color-ink: #17201D;
+    --color-primary: #0B4F44;
+    --color-border: #E8E2C4;
+  }
+
+  .dark {
+    --color-cream: #0F1A17;
+    --color-ink: #E8E2C4;
+    --color-primary: #5FD4C0;
+    --color-border: #2A3A35;
+    color-scheme: dark;
+  }
+
+  html {
+    @apply antialiased;
+  }
+
+  body {
+    @apply bg-cream text-ink font-sans transition-colors duration-200;
+  }
+
+  .dark body {
+    @apply bg-dark-bg text-dark-ink;
+  }
+
+  /* Focus rings — WCAG 2.2 AA visible focus */
+  *:focus-visible {
+    @apply outline-2 outline-offset-2 outline-primary dark:outline-dark-primary;
+  }
+}
+
+@layer components {
+  .touch-target {
+    @apply min-h-[44px] min-w-[44px];
+  }
+
+  .glass-bar {
+    @apply bg-white/80 dark:bg-dark-card/80 backdrop-blur-xl border-b border-border dark:border-dark-border shadow-glass;
+  }
+
+  .card {
+    @apply bg-white dark:bg-dark-card rounded-card shadow-card border border-border dark:border-dark-border;
+  }
+
+  .card-hover {
+    @apply hover:shadow-card-hover transition-shadow duration-200;
+  }
+
+  .clinic-ambient {
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(11, 79, 68, 0.06), transparent 42%),
+      radial-gradient(circle at 88% 85%, rgba(255, 181, 71, 0.09), transparent 38%);
+  }
+
+  .dark .clinic-ambient {
+    background-image:
+      radial-gradient(circle at 12% 10%, rgba(95, 212, 192, 0.08), transparent 44%),
+      radial-gradient(circle at 88% 85%, rgba(255, 181, 71, 0.05), transparent 40%);
+  }
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Print stylesheets: A4 prescription & 80mm thermal slip */
+@page {
+  size: A4;
+  margin: 12mm;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  nav,
+  aside,
+  header {
+    display: none !important;
+  }
+
+  .print-thermal-80mm {
+    width: 76mm !important;
+    max-width: 76mm !important;
+    margin: 0 auto !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+  }
+
+  .print-a4 {
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "name": "vaidyavani",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "concurrently -n api,web -c blue,green \"pnpm --filter @vaidyavani/api dev\" \"pnpm --filter @vaidyavani/web dev\"",
+    "build": "pnpm --filter @vaidyavani/shared build && pnpm --filter @vaidyavani/api build && pnpm --filter @vaidyavani/web build",
+    "seed": "pnpm --filter @vaidyavani/api seed",
+    "test": "pnpm --filter @vaidyavani/shared test && pnpm --filter @vaidyavani/api test",
+    "test:api": "pnpm --filter @vaidyavani/api test",
+    "test:e2e": "playwright test",
+    "lint": "eslint . --ext .ts,.tsx",
+    "format": "prettier --write .",
+    "clean": "rimraf apps/*/dist packages/*/dist node_modules"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "concurrently": "^9.1.2",
+    "eslint": "^8.57.0",
+    "prettier": "^3.4.2",
+    "rimraf": "^6.0.1",
+    "typescript": "^5.7.3"
+  }
+}
