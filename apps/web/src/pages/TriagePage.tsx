@@ -24,9 +24,10 @@ import { LowConfidenceGate } from '../components/LowConfidenceGate';
 import { QueuePatientItem } from '../components/QueuePatientItem';
 import { ConflictModal, isVersionConflictError } from '../components/ConflictModal';
 import { useVoiceFields } from '../hooks/useVoiceFields';
+import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import { saveDraft, loadDraft, clearDraft, enqueueOfflineAction } from '../lib/offline-queue';
-import { getQueue, recordVitals, undoVisitTransition } from '../lib/api-actions';
+import { getQueue, getVitals, recordVitals, undoVisitTransition } from '../lib/api-actions';
 import { HeartPulse } from 'lucide-react';
 
 const EMPTY_VITALS = {
@@ -191,6 +192,31 @@ export function TriagePage() {
   }, [navigate, queue.data, vf]);
 
   const queueData = (queue.data || []) as any[];
+
+  const selectTriageVisit = useCallback(async (v: any) => {
+    setSelectedVisit(v);
+    setVitals(EMPTY_VITALS);
+    setPriorityOverride('auto');
+    setPriorityReason('');
+    vf.resetVoiceFields();
+    if (v?._id && v.state !== 'REGISTERED') {
+      try {
+        const rec = await getVitals(v._id) as any;
+        if (rec) {
+          setVitals({
+            systolic: rec.bp?.systolic != null ? String(rec.bp.systolic) : '',
+            diastolic: rec.bp?.diastolic != null ? String(rec.bp.diastolic) : '',
+            pulse: rec.pulse != null ? String(rec.pulse) : '',
+            weightKg: rec.weightKg != null ? String(rec.weightKg) : '',
+            temperatureF: rec.temperature != null ? String(rec.temperature) : '',
+            spo2: rec.spo2 != null ? String(rec.spo2) : '',
+          });
+        }
+      } catch { /* optional recorded vitals */ }
+    }
+  }, [vf]);
+
+  useSimVisitFocus(queueData, selectTriageVisit);
 
   return (
     <AppLayout title="Triage" subtitle="Record vitals and assign priority">

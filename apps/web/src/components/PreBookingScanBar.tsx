@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   QrCode,
@@ -46,6 +47,15 @@ export function PreBookingScanBar({ onCheckedIn }: PreBookingScanBarProps) {
   const [editPriority, setEditPriority] = useState('ROUTINE');
 
   const inputRef = useRef<HTMLInputElement>(null);
+  const [searchParams] = useSearchParams();
+  const bookingCodeParam = searchParams.get('bookingCode');
+  const autoScannedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!bookingCodeParam || autoScannedRef.current === bookingCodeParam) return;
+    autoScannedRef.current = bookingCodeParam;
+    void runScan(bookingCodeParam);
+  }, [bookingCodeParam]);
 
   const preBookingsQ = useQuery({
     queryKey: ['staff-appointments', 'active'],

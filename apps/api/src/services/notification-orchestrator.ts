@@ -397,6 +397,7 @@ export async function dispatchOutboxItem(item: INotificationOutbox): Promise<INo
 
   const activeSmsAdapter = (item.metadata as any)?.simulateOnly === true ? simulatedSmsAdapter : smsAdapter;
 
+  const errors: string[] = [];
   for (const ch of tryChannels) {
     try {
       const adapterChannel: 'sms' | 'whatsapp' = ch === 'whatsapp' ? 'whatsapp' : 'sms';
@@ -426,9 +427,10 @@ export async function dispatchOutboxItem(item: INotificationOutbox): Promise<INo
       await item.save();
       return item;
     } catch (err: any) {
-      item.lastError = err?.message || `Dispatch failed on ${ch}`;
+      errors.push(`${ch}: ${err?.message || 'dispatch failed'}`);
     }
   }
+  item.lastError = errors.join(' | ');
 
   if (item.attempts >= item.maxAttempts) {
     item.status = 'failed';

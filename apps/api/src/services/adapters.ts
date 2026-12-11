@@ -428,10 +428,17 @@ export class MetaWhatsAppCloudAdapter implements SmsWhatsAppAdapter {
     });
     const data = await res.json().catch(() => ({})) as any;
     if (!res.ok) {
-      const code = data?.error?.code;
-      const errMsg = data?.error?.message || `Meta WhatsApp API returned ${res.status}`;
+      const code = Number(data?.error?.code || 0);
+      let errMsg = data?.error?.message || `Meta WhatsApp API returned ${res.status}`;
+      if (code === 131030) {
+        errMsg = 'Meta Cloud API (#131030): Recipient not in Meta allowed list — add mobile in Meta App -> WhatsApp -> API Setup -> To list.';
+      } else if (code === 131047) {
+        errMsg = 'Meta Cloud API (#131047): Patient must message Meta test number once to open the 24h WhatsApp session.';
+      } else if (code === 190) {
+        errMsg = 'Meta Cloud API (#190): META_WA_ACCESS_TOKEN expired — refresh System User token in Meta App.';
+      }
       const error = new Error(errMsg) as Error & { metaErrorCode?: number; status?: number };
-      error.metaErrorCode = code;
+      error.metaErrorCode = code || undefined;
       error.status = res.status;
       throw error;
     }

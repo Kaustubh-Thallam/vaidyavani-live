@@ -291,6 +291,7 @@ export default function BookAppointmentPage() {
             <VoiceCallAgentPanel
               hospitalId={hospital?.id}
               hospitalName={hospital?.name}
+              telephony={rosterQuery.data?.telephony}
               onBooked={(res) => {
                 setCreatedPass(res);
                 setWaCode(res.appointment?.bookingCode);
@@ -427,8 +428,15 @@ export default function BookAppointmentPage() {
               <div className="rounded-xl border border-amber-400/50 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
-                    WhatsApp OTP sent to your mobile{createdPass.demoOtp ? ` (Prototype SMS OTP: ${createdPass.demoOtp})` : ''}. Enter OTP to lock BOOKED status:
+                    WhatsApp OTP dispatched to your mobile{createdPass.demoOtp ? ` (Prototype SMS OTP: ${createdPass.demoOtp})` : ''}. Enter OTP to lock BOOKED status:
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setWaModalOpen(true)}
+                    className="text-[11px] font-bold underline text-[#0B4F44] dark:text-[#5FD4C0]"
+                  >
+                    Check WhatsApp Delivery Status
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2 items-center">
                   <input
@@ -625,6 +633,7 @@ export default function BookAppointmentPage() {
                     </span>
                   </div>
                   <select
+                    aria-label="Audio and picture medicine guide preference"
                     value={readingHelp}
                     onChange={(e) => setReadingHelp(e.target.value as ReadingHelpLevel)}
                     className="rounded-lg border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1 text-xs font-semibold"

@@ -15,6 +15,7 @@ import { LanguageSwitcher } from '../components/LanguageSwitcher';
 import { FieldRow } from '../components/FieldRow';
 import { LowConfidenceGate } from '../components/LowConfidenceGate';
 import { useVoiceFields } from '../hooks/useVoiceFields';
+import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import { QueuePatientItem } from '../components/QueuePatientItem';
 import { getQueue, getConsultation, recordLabResult, getLabResults, completeLabWork, undoVisitTransition } from '../lib/api-actions';
@@ -194,6 +195,8 @@ export function LabPage() {
   }, [navigate, queue.data, allTestsSubmitted, completeMutation, vf]);
 
   const queueData = (queue.data || []) as any[];
+
+  useSimVisitFocus(queueData, selectPatient);
 
   return (
     <AppLayout title="Lab" subtitle="Enter test results and flag abnormalities">

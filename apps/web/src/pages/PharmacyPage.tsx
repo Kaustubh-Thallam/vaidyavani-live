@@ -27,6 +27,7 @@ import { PillTileSvg, FoodPictogramSvg, SLOT_VISUAL_META } from '../components/m
 import { SlotBagPrintView } from '../components/print/SlotBagPrintView';
 import { useAuthStore } from '../lib/auth-store';
 import { useVoiceFields } from '../hooks/useVoiceFields';
+import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import {
   getQueue,
@@ -422,6 +423,8 @@ export function PharmacyPage() {
       },
     });
   }, [navigate, queue.data, items, hasStockIssues, teachBackSatisfied, vf]);
+
+  useSimVisitFocus(queue.data as any[], selectPatient, Boolean(drugsQ.data));
 
   return (
     <AppLayout title="Pharmacy" subtitle="FEFO batch appearance, Dawa Saathi slot-bag Pack Plan & counter teach-back">

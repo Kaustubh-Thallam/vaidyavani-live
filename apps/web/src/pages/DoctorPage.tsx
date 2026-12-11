@@ -1,6 +1,6 @@
 import { useState, useCallback, useMemo, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
   PRIORITY_LEVELS,
   PRIORITY_META,
@@ -30,6 +30,7 @@ import { PrescriptionPrintView } from '../components/print/PrescriptionPrintView
 import { GlassShatter } from '../motion';
 import { useAuthStore } from '../lib/auth-store';
 import { useVoiceFields } from '../hooks/useVoiceFields';
+import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import {
   getQueue, getVitals, getConsultation, getLabResults, getPatientTimeline,
@@ -59,6 +60,8 @@ interface Med {
 export function DoctorPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const simPreview = searchParams.get('simPreview') === '1';
   const user = useAuthStore((s) => s.user);
   const [language, setLanguage] = useState<Language>('en');
   const [queueTab, setQueueTab] = useState<'waiting' | 'mine' | 'all'>('all');
@@ -267,7 +270,7 @@ export function DoctorPage() {
     setFollowUpDays('');
     vf.resetVoiceFields();
 
-    if (visit.state === 'TRIAGED') {
+    if (visit.state === 'TRIAGED' && !simPreview) {
       try {
         const claimed = (await transitionVisit(visit._id, 'WITH_DOCTOR', visit.version, 'TRIAGED')) as Record<string, any>;
         setSelectedVisit((prev: any) => (prev?._id === visit._id ? { ...prev, ...claimed, patientId: prev.patientId } : prev));
@@ -546,6 +549,8 @@ export function DoctorPage() {
 
   const vitalsData = vitalsQ.data as any;
   const labResultsData = labsQ.data || [];
+
+  useSimVisitFocus(allQueue, selectPatient, Boolean(drugs.data));
 
   return (
     <AppLayout

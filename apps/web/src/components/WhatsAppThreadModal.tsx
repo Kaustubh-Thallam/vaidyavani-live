@@ -167,6 +167,11 @@ export function WhatsAppThreadModal({
                   <p className="text-xs leading-relaxed text-ink dark:text-dark-ink whitespace-pre-wrap">
                     {msg.message}
                   </p>
+                  {msg.status === 'failed' && msg.lastError && (
+                    <p className="mt-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700/60 px-2.5 py-1.5 text-[11px] font-medium text-rose-800 dark:text-rose-200">
+                      Delivery note: {msg.lastError}
+                    </p>
+                  )}
 
                   {isMedCard && cardUrl && (
                     <div className="mt-2 rounded-lg border border-border/60 dark:border-white/10 bg-[#FFFCE8] p-2">
@@ -207,7 +212,7 @@ export function WhatsAppThreadModal({
                     </div>
                     <span className="inline-flex items-center gap-1">
                       {fmtMsgTime(msg.sentAt || msg.createdAt)}
-                      <CheckCheck className="w-3 h-3 text-sky-500" />
+                      <CheckCheck className={`w-3 h-3 ${msg.status === 'failed' ? 'text-rose-500' : 'text-sky-500'}`} />
                     </span>
                   </div>
                 </div>

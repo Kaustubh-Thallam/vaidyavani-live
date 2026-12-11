@@ -714,4 +714,57 @@ describe('Live Telephony (Twilio TwiML), Real WhatsApp Cloud & Raster PNG Cards'
       restore('TWILIO_VOICE_FROM', prevFrom);
     }
   });
+
+  it('exposes telephony info on public roster and supports free PSTN AI voice-callback with cooldown', async () => {
+    const rosterRes = await request.get('/api/v1/booking/public/roster');
+    expect(rosterRes.status).toBe(200);
+    expect(rosterRes.body.telephony).toBeDefined();
+    expect(rosterRes.body.telephony.whatsappProvider).toBeTypeOf('string');
+
+    const badPhone = await request
+      .post('/api/v1/booking/public/voice-callback')
+      .send({ phone: '123', language: 'en' });
+    expect(badPhone.status).toBe(400);
+    expect(badPhone.body.error.code).toBe('INVALID_PHONE');
+
+    const prevSid = process.env.TWILIO_ACCOUNT_SID;
+    const prevTok = process.env.TWILIO_AUTH_TOKEN;
+    const prevFrom = process.env.TWILIO_VOICE_FROM;
+    const prevPub = process.env.PUBLIC_BASE_URL;
+
+    try {
+      process.env.TWILIO_ACCOUNT_SID = 'AC_CB_1';
+      process.env.TWILIO_AUTH_TOKEN = 'tok_cb_1';
+      process.env.TWILIO_VOICE_FROM = '+19795897383';
+      process.env.PUBLIC_BASE_URL = 'https://vaidyavani-live.onrender.com';
+
+      vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ sid: 'CA_CB_MOCK_1', status: 'queued' }), {
+        status: 201,
+        headers: { 'Content-Type': 'application/json' },
+      })));
+
+      const okRes = await request
+        .post('/api/v1/booking/public/voice-callback')
+        .send({ phone: '9000746870', language: 'hi' });
+      expect(okRes.status).toBe(201);
+      expect(okRes.body.ok).toBe(true);
+      expect(okRes.body.call.callSid).toBe('CA_CB_MOCK_1');
+
+      const cooldownRes = await request
+        .post('/api/v1/booking/public/voice-callback')
+        .send({ phone: '+919000746870', language: 'hi' });
+      expect(cooldownRes.status).toBe(429);
+      expect(cooldownRes.body.error.code).toBe('CALLBACK_COOLDOWN');
+    } finally {
+      vi.unstubAllGlobals();
+      const restore = (k: string, v: string | undefined) => {
+        if (v !== undefined) process.env[k] = v;
+        else delete process.env[k];
+      };
+      restore('TWILIO_ACCOUNT_SID', prevSid);
+      restore('TWILIO_AUTH_TOKEN', prevTok);
+      restore('TWILIO_VOICE_FROM', prevFrom);
+      restore('PUBLIC_BASE_URL', prevPub);
+    }
+  });
 });

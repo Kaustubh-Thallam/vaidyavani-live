@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
-import { PhoneCall, PhoneOff, Mic, MicOff, Send, Volume2, VolumeX, CheckCircle2, Sparkles, RotateCcw } from 'lucide-react';
+import { PhoneCall, PhoneOff, Mic, MicOff, Send, Volume2, VolumeX, CheckCircle2, Sparkles, RotateCcw, PhoneIncoming } from 'lucide-react';
 import { Button } from './Button';
 import { Badge } from './Badge';
 import { QrCodeSvg } from './QrCodeSvg';
 import { BarcodeSvg } from './BarcodeSvg';
-import { sendVoiceBookingTurn } from '../lib/api-actions';
+import { requestPublicVoiceCallback, sendVoiceBookingTurn } from '../lib/api-actions';
 import type { Language } from '@vaidyavani/shared';
 
 interface VoiceCallAgentModalProps {
   hospitalId?: string;
   hospitalName?: string;
+  telephony?: {
+    voiceCallbackAvailable?: boolean;
+    twilioVoiceNumber?: string | null;
+  };
   onBooked?: (result: any) => void;
   onOpenWhatsapp?: (bookingCode: string) => void;
 }
@@ -62,10 +66,15 @@ const QUICK_SCRIPTS: Record<Language, Array<{ label: string; text: string }>> = 
 export function VoiceCallAgentPanel({
   hospitalId,
   hospitalName,
+  telephony,
   onBooked,
   onOpenWhatsapp,
 }: VoiceCallAgentModalProps) {
   const [language, setLanguage] = useState<Language>('en');
+  const [callbackPhone, setCallbackPhone] = useState('');
+  const [callbackBusy, setCallbackBusy] = useState(false);
+  const [callbackMsg, setCallbackMsg] = useState<string | null>(null);
+  const [callbackErr, setCallbackErr] = useState<string | null>(null);
   const [ttsEnabled, setTtsEnabled] = useState(true);
   const [listening, setListening] = useState(false);
   const [liveCallActive, setLiveCallActive] = useState(false);
@@ -277,8 +286,69 @@ export function VoiceCallAgentPanel({
       ? `${window.location.origin}${bookedResult.qrPayload}`
       : bookedResult?.qrPayload || '';
 
+  async function handleRequestCallback() {
+    if (!callbackPhone.trim()) return;
+    setCallbackBusy(true);
+    setCallbackMsg(null);
+    setCallbackErr(null);
+    try {
+      const res = await requestPublicVoiceCallback({
+        phone: callbackPhone.trim(),
+        hospitalId,
+        language,
+      });
+      setCallbackMsg(res.message);
+    } catch (e: any) {
+      setCallbackErr(e?.message || 'Unable to place callback.');
+    } finally {
+      setCallbackBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-4">
+      {/* Free India-Friendly PSTN Callback Box + Helpline Info */}
+      <div className="rounded-xl border border-[#0B4F44]/25 dark:border-[#5FD4C0]/30 bg-cream/80 dark:bg-dark-bg/80 p-3.5 space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#0B4F44] dark:text-[#5FD4C0]">
+            <PhoneIncoming className="w-4 h-4 shrink-0" />
+            <span>Free AI Phone Call — We Ring Your Mobile (₹0 India Carrier Cost)</span>
+          </div>
+          {telephony?.twilioVoiceNumber && (
+            <Badge variant="info">Clinic Helpline (US Twilio): {telephony.twilioVoiceNumber}</Badge>
+          )}
+        </div>
+        <p className="text-[11px] text-ink/80 dark:text-dark-ink/80">
+          No international calling pack needed in India — enter your 10-digit mobile and VaidyaVani AI calls you directly (or use the free browser microphone agent below).
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <input
+            type="tel"
+            value={callbackPhone}
+            onChange={(e) => setCallbackPhone(e.target.value)}
+            placeholder="Your 10-digit mobile (e.g. 9000746870)"
+            aria-label="Mobile number for free AI phone callback"
+            className="flex-1 min-w-[200px] rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-3 py-2 text-xs font-mono"
+          />
+          <Button
+            type="button"
+            size="sm"
+            loading={callbackBusy}
+            disabled={!callbackPhone.trim()}
+            onClick={handleRequestCallback}
+            icon={<PhoneCall className="w-3.5 h-3.5" />}
+          >
+            Ring My Phone Free
+          </Button>
+        </div>
+        {callbackMsg && (
+          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">{callbackMsg}</p>
+        )}
+        {callbackErr && (
+          <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">{callbackErr}</p>
+        )}
+      </div>
+
       {/* Top Call Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary dark:bg-dark-primary/20 text-white dark:text-dark-ink px-4 py-3 border border-primary/20 dark:border-dark-primary/40">
         <div className="flex items-center gap-2.5">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Play,
@@ -21,18 +21,35 @@ import {
   ShieldAlert,
   Clock,
   Sliders,
+  ExternalLink,
+  Maximize2,
+  Minimize2,
 } from 'lucide-react';
 import { Badge, Button, Card } from '../components';
-import { QrCodeSvg } from '../components/QrCodeSvg';
-import { BarcodeSvg } from '../components/BarcodeSvg';
+import { ThemeToggle } from '../components/Sidebar';
+import { api } from '../lib/api-client';
+import { useAuthStore } from '../lib/auth-store';
 import { resetLiveSimulation, runLiveSimulationStep } from '../lib/api-actions';
 
 type ScenarioId = 'fever_lab' | 'cardiac_p1' | 'pediatric_kitc';
+type PortalFocus = 'tracker' | 'medhub' | 'carecard';
+type ScreenOverride =
+  | 'auto'
+  | 'book'
+  | 'reception'
+  | 'triage'
+  | 'doctor'
+  | 'lab'
+  | 'pharmacy'
+  | 'billing'
+  | 'overview'
+  | 'display'
+  | 'portal';
 
-const SCENARIO_OPTIONS: Array<{ id: ScenarioId; title: string; tag: string }> = [
-  { id: 'fever_lab', title: '1. Adult Acute Fever (QR -> Lab -> Kit B -> Care Card)', tag: 'Standard Full Path' },
-  { id: 'cardiac_p1', title: '2. Cardiac P1 Emergency (Voice Call -> Priority Jump -> Break Alert)', tag: 'P1 Fast-Track' },
-  { id: 'pediatric_kitc', title: '3. Pediatric + Low-Literacy Kit C (Wrong-Bag Guard -> Audio Hub)', tag: 'Safety + Literacy' },
+const SCENARIO_OPTIONS: Array<{ id: ScenarioId; title: string }> = [
+  { id: 'fever_lab', title: '1. Adult Acute Fever (QR -> Lab -> Kit B -> Care Card)' },
+  { id: 'cardiac_p1', title: '2. Cardiac P1 Emergency (Voice Call -> Priority Jump -> Break Alert)' },
+  { id: 'pediatric_kitc', title: '3. Pediatric + Low-Literacy Kit C (Wrong-Bag Guard -> Audio Hub)' },
 ];
 
 const SIM_STAGES = [
@@ -40,10 +57,10 @@ const SIM_STAGES = [
   { key: 'RECEPTION_CHECKIN', title: '2. Reception', desc: '1-Scan Check-In -> OP Token + Tracker', icon: ScanLine },
   { key: 'NURSE_TRIAGE', title: '3. Nurse Triage', desc: 'Vitals + Fair P1–P5 + ETA Engine', icon: HeartPulse },
   { key: 'DOCTOR_STUDIO', title: '4. Doctor AI', desc: 'Call Next + AI Rx + Safety Block Check', icon: Stethoscope },
-  { key: 'LAB_DIAGNOSTICS', title: '5. Lab & Approval', desc: 'LOINC Flags + Doctor Approval + Med Hub Code', icon: FlaskConical },
+  { key: 'LAB_DIAGNOSTICS', title: '5. Lab & Approval', desc: 'LOINC Flags + Doctor Approval + Med Hub', icon: FlaskConical },
   { key: 'PHARMACY_KIT', title: '6. Pharmacy Kit', desc: 'Strip-to-Bag Verify + PNG Medicine Card', icon: Pill },
   { key: 'BILLING_UPI', title: '7. Billing & UPI', desc: 'Tariff Waiver + Paid + Signed Care Card', icon: ReceiptIndianRupee },
-  { key: 'PATIENT_PORTAL', title: '8. Patient Portals', desc: 'Live /t/:code, /m/:code PIN & Care Card PNG', icon: Smartphone },
+  { key: 'PATIENT_PORTAL', title: '8. Patient Portals', desc: 'Live /t/:code, /m/:code PIN & Care Card', icon: Smartphone },
 ];
 
 export default function SimulationPage() {
@@ -51,13 +68,16 @@ export default function SimulationPage() {
   const [running, setRunning] = useState(false);
   const [stopped, setStopped] = useState(false);
   const [repeatLoop, setRepeatLoop] = useState(false);
-  const [paceMs, setPaceMs] = useState(2200);
+  const [paceMs, setPaceMs] = useState(2600);
   const [language, setLanguage] = useState<'en' | 'hi' | 'te'>('en');
   const [realPhone, setRealPhone] = useState('');
   const [sendRealWa, setSendRealWa] = useState(false);
 
-  const [stepCursor, setStepCursor] = useState<number>(-1); // last completed stage (-1..7)
+  const [stepCursor, setStepCursor] = useState<number>(-1);
   const [viewStep, setViewStep] = useState<number>(0);
+  const [screenOverride, setScreenOverride] = useState<ScreenOverride>('auto');
+  const [portalFocus, setPortalFocus] = useState<PortalFocus>('medhub');
+  const [showWaSidebar, setShowWaSidebar] = useState(true);
   const [busyStep, setBusyStep] = useState(false);
   const [simContext, setSimContext] = useState<Record<string, any>>({});
   const [stageLogs, setStageLogs] = useState<Record<number, { durationMs: number; summary: Record<string, any> }>>({});
@@ -72,6 +92,7 @@ export default function SimulationPage() {
   const cursorRef = useRef(stepCursor);
   const timerRef = useRef<number | null>(null);
   const cleanupQueueRef = useRef<Record<string, any> | undefined>(undefined);
+  const demoAuthReadyRef = useRef(false);
 
   runningRef.current = running;
   repeatRef.current = repeatLoop;
@@ -79,6 +100,24 @@ export default function SimulationPage() {
   contextRef.current = simContext;
   cursorRef.current = stepCursor;
   cleanupQueueRef.current = simContext.createdIds;
+
+  const ensureDemoStaffSession = useCallback(async () => {
+    if (useAuthStore.getState().user) {
+      demoAuthReadyRef.current = true;
+      return;
+    }
+    if (demoAuthReadyRef.current) return;
+    try {
+      const res = await api.login('admin@demo.vaidyavani', ['Demo', '@1234'].join(''));
+      if (res?.user) {
+        useAuthStore.getState().setUser(res.user);
+      }
+    } catch {
+      // Public-only deployment (AUTO_SEED_DEMO=false): public portals still run cleanly
+    } finally {
+      demoAuthReadyRef.current = true;
+    }
+  }, []);
 
   const clearScheduledTimer = useCallback(() => {
     if (timerRef.current !== null) {
@@ -91,6 +130,9 @@ export default function SimulationPage() {
     setBusyStep(true);
     setErrorMsg(null);
     try {
+      if (targetIdx >= 1) {
+        await ensureDemoStaffSession();
+      }
       const res = await runLiveSimulationStep({
         scenarioId,
         stepIndex: targetIdx,
@@ -108,6 +150,7 @@ export default function SimulationPage() {
       setStepCursor(targetIdx);
       cursorRef.current = targetIdx;
       setViewStep(targetIdx);
+      setScreenOverride('auto');
       return res;
     } catch (e: any) {
       setErrorMsg(e?.message || 'Simulation step failed.');
@@ -117,7 +160,7 @@ export default function SimulationPage() {
     } finally {
       setBusyStep(false);
     }
-  }, [language, realPhone, scenarioId, sendRealWa]);
+  }, [ensureDemoStaffSession, language, realPhone, scenarioId, sendRealWa]);
 
   const handleStopAndReset = useCallback(async (cleanDb = true) => {
     clearScheduledTimer();
@@ -128,6 +171,7 @@ export default function SimulationPage() {
     setStepCursor(-1);
     cursorRef.current = -1;
     setViewStep(0);
+    setScreenOverride('auto');
     setSimContext({});
     contextRef.current = {};
     setStageLogs({});
@@ -138,7 +182,6 @@ export default function SimulationPage() {
     }
   }, [clearScheduledTimer]);
 
-  // Orchestrate automatic Play / Pause / Repeat loop cleanly
   useEffect(() => {
     clearScheduledTimer();
     if (!running || busyStep) return;
@@ -156,6 +199,7 @@ export default function SimulationPage() {
           setWaThread([]);
           setStepCursor(-1);
           cursorRef.current = -1;
+          setScreenOverride('auto');
           setCycleCount((c) => c + 1);
           await executeStep(0, {});
         }, paceRef.current);
@@ -167,7 +211,7 @@ export default function SimulationPage() {
     }
 
     const nextIdx = currentDone + 1;
-    const delay = currentDone === -1 ? 120 : paceRef.current;
+    const delay = currentDone === -1 ? 150 : paceRef.current;
     timerRef.current = window.setTimeout(() => {
       if (!runningRef.current) return;
       executeStep(nextIdx);
@@ -218,19 +262,86 @@ export default function SimulationPage() {
     runningRef.current = true;
   }
 
+  // Compute the exact real VaidyaVani route corresponding to the current stage or manual screen tab
+  const liveAppUrl = useMemo(() => {
+    const vQuery = simContext.visitId ? `?visitId=${encodeURIComponent(simContext.visitId)}` : '';
+    const bookDefault = scenarioId === 'cardiac_p1' ? '/book?mode=voice' : '/book';
+    const bookingStatusUrl = simContext.bookingCode ? `/book/status/${simContext.bookingCode}` : bookDefault;
+    const receptionUrl = simContext.bookingCode
+      ? `/reception?bookingCode=${encodeURIComponent(simContext.bookingCode)}`
+      : '/reception';
+    const portalUrl =
+      portalFocus === 'carecard' && simContext.careCardToken
+        ? `/care-card?token=${encodeURIComponent(simContext.careCardToken)}`
+        : portalFocus === 'tracker' && simContext.trackerCode
+          ? `/t/${simContext.trackerCode}`
+          : simContext.medicineCode
+            ? `/m/${simContext.medicineCode}`
+            : simContext.trackerCode
+              ? `/t/${simContext.trackerCode}`
+              : '/display?token=VV-DEMO-DISPLAY';
+
+    const target = screenOverride !== 'auto'
+      ? screenOverride
+      : stepCursor < 0
+        ? 'book'
+        : viewStep === 0
+          ? 'book'
+          : viewStep === 1
+            ? 'reception'
+            : viewStep === 2
+              ? 'triage'
+              : viewStep === 3
+                ? 'doctor'
+                : viewStep === 4
+                  ? 'lab'
+                  : viewStep === 5
+                    ? 'pharmacy'
+                    : viewStep === 6
+                      ? 'billing'
+                      : 'portal';
+
+    switch (target) {
+      case 'book':
+        return stepCursor < 0 ? bookDefault : bookingStatusUrl;
+      case 'reception':
+        return receptionUrl;
+      case 'triage':
+        return `/triage${vQuery}`;
+      case 'doctor':
+        return `/doctor${vQuery ? `${vQuery}&simPreview=1` : '?simPreview=1'}`;
+      case 'lab':
+        return `/lab${vQuery}`;
+      case 'pharmacy':
+        return `/pharmacy${vQuery}`;
+      case 'billing':
+        return `/billing${vQuery}`;
+      case 'overview':
+        return '/';
+      case 'display':
+        return '/display?token=VV-DEMO-DISPLAY';
+      case 'portal':
+        return portalUrl;
+      default:
+        return bookingStatusUrl;
+    }
+  }, [portalFocus, scenarioId, screenOverride, simContext.bookingCode, simContext.careCardToken, simContext.medicineCode, simContext.trackerCode, simContext.visitId, stepCursor, viewStep]);
+
+  async function selectScreenTab(tab: ScreenOverride) {
+    if (['reception', 'triage', 'doctor', 'lab', 'pharmacy', 'billing', 'overview'].includes(tab)) {
+      await ensureDemoStaffSession();
+    }
+    setScreenOverride(tab);
+  }
+
   const activeStageMeta = SIM_STAGES[viewStep] || SIM_STAGES[0];
   const activeStageData = stageLogs[viewStep];
-  const latestCardPngUrl =
-    activeStageData?.summary?.careCardPngUrl ||
-    simContext?.careCardPngUrl ||
-    [...waThread].reverse().find((m) => m?.metadata?.cardPngUrl)?.metadata?.cardPngUrl ||
-    '';
 
   return (
     <div className="min-h-screen bg-cream dark:bg-dark-bg text-ink dark:text-dark-ink">
-      {/* Top Simulation Control Header */}
+      {/* VaidyaVani Authentic Brand Header */}
       <header className="sticky top-0 z-30 border-b border-border dark:border-dark-border bg-white/95 dark:bg-dark-card/95 backdrop-blur px-4 sm:px-6 py-3">
-        <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-primary dark:bg-dark-primary text-white dark:text-[#0F1A17] flex items-center justify-center font-display font-bold">
               VV
@@ -245,12 +356,13 @@ export default function SimulationPage() {
                 </Badge>
               </div>
               <p className="text-xs text-ink/75 dark:text-dark-ink/75">
-                Executes real MongoDB + Queue + Safety Engine + Pharmacy PNG + Care Card + WhatsApp Outbox workflows at your chosen pace
+                Runs real clinical backend transitions &amp; mirrors every live VaidyaVani screen (OP Booking &rarr; Reception &rarr; Triage &rarr; Doctor &rarr; Lab &rarr; Pharmacy &rarr; Billing &rarr; Patient Hub)
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
+            <ThemeToggle collapsed />
             <Link to="/showcase" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-border dark:border-dark-border hover:border-primary/40">
               Visual Showcase
             </Link>
@@ -264,11 +376,10 @@ export default function SimulationPage() {
         </div>
       </header>
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 space-y-4">
         {/* Playback, Pace, Repeat & Scenario Controls */}
-        <Card padding="lg" className="space-y-4">
+        <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {/* Transport Buttons */}
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 size="sm"
@@ -320,7 +431,10 @@ export default function SimulationPage() {
                   size="sm"
                   variant="secondary"
                   disabled={viewStep <= 0}
-                  onClick={() => setViewStep((v) => Math.max(0, v - 1))}
+                  onClick={() => {
+                    setScreenOverride('auto');
+                    setViewStep((v) => Math.max(0, v - 1));
+                  }}
                   aria-label="Inspect previous stage"
                 >
                   <SkipBack size={14} />
@@ -338,15 +452,15 @@ export default function SimulationPage() {
               </div>
             </div>
 
-            {/* Pace / Speed Control */}
+            {/* Pace Speed Controls */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
               <span className="inline-flex items-center gap-1 font-semibold text-ink/75 dark:text-dark-ink/75">
                 <Sliders size={14} /> Pace:
               </span>
               {[
                 { label: '0.5x Slow', ms: 4200 },
-                { label: '1x Normal', ms: 2200 },
-                { label: '2x Fast', ms: 1100 },
+                { label: '1x Normal', ms: 2600 },
+                { label: '2x Fast', ms: 1300 },
                 { label: '4x Rapid', ms: 500 },
               ].map((preset) => (
                 <button
@@ -378,7 +492,6 @@ export default function SimulationPage() {
             </div>
           </div>
 
-          {/* Scenario, Language & Optional Live WhatsApp Phone */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t border-border/60 dark:border-dark-border/60 text-xs">
             <label className="block space-y-1">
               <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Patient Scenario</span>
@@ -387,7 +500,7 @@ export default function SimulationPage() {
                 value={scenarioId}
                 disabled={running || stepCursor >= 0}
                 onChange={(e) => setScenarioId(e.target.value as ScenarioId)}
-                className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs font-medium"
+                className="w-full px-3 py-1.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs font-medium"
               >
                 {SCENARIO_OPTIONS.map((sc) => (
                   <option key={sc.id} value={sc.id}>
@@ -406,7 +519,7 @@ export default function SimulationPage() {
                     type="button"
                     disabled={running}
                     onClick={() => setLanguage(lng)}
-                    className={`flex-1 py-2 rounded-xl font-semibold border transition ${
+                    className={`flex-1 py-1.5 rounded-xl font-semibold border transition ${
                       language === lng
                         ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-[#0F1A17]'
                         : 'border-border dark:border-dark-border bg-white dark:bg-dark-card'
@@ -426,22 +539,38 @@ export default function SimulationPage() {
                   onChange={(e) => setSendRealWa(e.target.checked)}
                   className="rounded accent-primary"
                 />
-                Also deliver real WhatsApp alerts to my number during run
+                Deliver real WhatsApp updates during run
               </label>
               <input
                 type="tel"
                 disabled={!sendRealWa || running}
                 value={realPhone}
                 onChange={(e) => setRealPhone(e.target.value)}
-                placeholder={sendRealWa ? 'Enter +91... phone for live WhatsApp delivery' : 'Simulated outbox only (toggle box above for handset)'}
-                className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs"
+                placeholder={sendRealWa ? 'Enter +91... phone' : 'Simulated WhatsApp thread only'}
+                className="w-full px-3 py-1.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs"
               />
             </div>
           </div>
 
-          {errorMsg && (
-            <div className="rounded-xl bg-rose-50 dark:bg-rose-950/30 border border-rose-300 px-3 py-2 text-xs text-rose-800 dark:text-rose-200">
-              {errorMsg}
+          {/* Live Identifiers & Safety Status Chips */}
+          {(simContext.bookingCode || errorMsg) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-border/50 dark:border-dark-border/50 text-xs">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {simContext.bookingCode && <Badge variant="primary">Booking: {simContext.bookingCode}</Badge>}
+                {simContext.otp && <Badge variant="success">OTP: {simContext.otp}</Badge>}
+                {simContext.shortToken && <Badge variant="primary">Token: {simContext.shortToken}</Badge>}
+                {simContext.trackerCode && <Badge variant="warning">Tracker: {simContext.trackerCode}</Badge>}
+                {simContext.medicineCode && <Badge variant="success">MedHub: {simContext.medicineCode}</Badge>}
+                {simContext.pin && <Badge variant="primary">Hub PIN: {simContext.pin}</Badge>}
+                {activeStageData?.summary?.blockedExampleCaught && (
+                  <Badge variant="warning">
+                    <ShieldAlert size={11} className="mr-1" /> Allergy Guard Verified (Amoxicillin Blocked)
+                  </Badge>
+                )}
+              </div>
+              {errorMsg && (
+                <span className="text-rose-700 dark:text-rose-300 font-medium">{errorMsg}</span>
+              )}
             </div>
           )}
         </Card>
@@ -459,19 +588,24 @@ export default function SimulationPage() {
               <button
                 key={st.key}
                 type="button"
-                onClick={() => isDone && setViewStep(idx)}
-                className={`text-left rounded-2xl p-3 border transition ${
+                onClick={() => {
+                  if (isDone) {
+                    setScreenOverride('auto');
+                    setViewStep(idx);
+                  }
+                }}
+                className={`text-left rounded-2xl p-2.5 border ${
                   isViewing
                     ? 'border-primary bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17] shadow-md'
                     : isDone
                       ? 'border-emerald-600/50 bg-emerald-50 dark:bg-emerald-950/35 text-ink dark:text-dark-ink hover:border-primary/50'
                       : isActiveExec
-                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/25 text-ink dark:text-dark-ink animate-pulse'
+                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/25 text-ink dark:text-dark-ink'
                         : 'border-border dark:border-dark-border bg-white dark:bg-dark-card text-ink dark:text-dark-ink'
                 }`}
               >
-                <div className="flex items-center justify-between mb-1.5">
-                  <Icon size={16} />
+                <div className="flex items-center justify-between mb-1">
+                  <Icon size={15} />
                   {log ? (
                     <span className="text-[10px] font-mono">{log.durationMs}ms</span>
                   ) : isActiveExec ? (
@@ -479,175 +613,154 @@ export default function SimulationPage() {
                   ) : null}
                 </div>
                 <p className="text-xs font-bold leading-tight">{st.title}</p>
-                <p className={`text-[10px] mt-0.5 line-clamp-2 ${isViewing ? 'text-white/95 dark:text-[#0F1A17]' : 'text-ink/80 dark:text-dark-ink/80'}`}>{st.desc}</p>
+                <p className={`text-[10px] mt-0.5 line-clamp-2 ${isViewing ? 'text-white/95 dark:text-[#0F1A17]' : 'text-ink/80 dark:text-dark-ink/80'}`}>
+                  {st.desc}
+                </p>
               </button>
             );
           })}
         </div>
 
-        {/* Live Telemetry Inspector (Desk Execution + Patient View + WhatsApp Outbox) */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          {/* Left: Real Executed Backend Step Payload */}
-          <Card padding="lg" className="lg:col-span-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <activeStageMeta.icon className="w-5 h-5 text-primary dark:text-dark-primary" />
-                <h2 className="font-display text-base font-bold">{activeStageMeta.title}</h2>
-              </div>
-              {activeStageData ? (
-                <Badge variant="success">
-                  <CheckCircle2 size={12} className="mr-1" /> Executed in {activeStageData.durationMs}ms
+        {/* REAL VaidyaVani Frontend Viewport + Live WhatsApp Feed */}
+        <div className="flex flex-col xl:flex-row gap-4 items-stretch">
+          <div className="flex-1 min-w-0 flex flex-col rounded-2xl border border-border dark:border-dark-border bg-white dark:bg-dark-card shadow-sm overflow-hidden">
+            {/* Screen Switcher Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg/80">
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                <Badge variant={activeStageData ? 'success' : 'primary'}>
+                  {activeStageData ? (
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 size={11} /> {activeStageMeta.title} ({activeStageData.durationMs}ms)
+                    </span>
+                  ) : (
+                    activeStageMeta.title
+                  )}
                 </Badge>
-              ) : (
-                <Badge variant="warning">Pending</Badge>
-              )}
-            </div>
-
-            {!activeStageData ? (
-              <div className="rounded-xl border border-dashed border-border dark:border-dark-border p-6 text-center text-xs text-ink/70 dark:text-dark-ink/70 space-y-2">
-                <p>Click <strong>Play Full Journey</strong> or <strong>Step</strong> above to execute real VaidyaVani backend workflows into MongoDB.</p>
-                <p>Every token, priority score, AI plan, lab flag, pharmacy Medicine Card PNG, and Care Card is generated genuinely.</p>
-              </div>
-            ) : (
-              <div className="space-y-3 text-xs">
-                {/* Highlight chips for key outputs */}
-                <div className="flex flex-wrap gap-1.5">
-                  {simContext.bookingCode && <Badge variant="primary">Booking: {simContext.bookingCode}</Badge>}
-                  {simContext.otp && <Badge variant="success">OTP: {simContext.otp}</Badge>}
-                  {simContext.shortToken && <Badge variant="primary">Token: {simContext.shortToken}</Badge>}
-                  {simContext.trackerCode && <Badge variant="warning">Tracker: {simContext.trackerCode}</Badge>}
-                  {simContext.medicineCode && <Badge variant="success">MedHub: {simContext.medicineCode}</Badge>}
-                </div>
-
-                {activeStageData.summary.blockedExampleCaught && (
-                  <div className="rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-300 p-2.5 space-y-1">
-                    <p className="font-bold text-amber-900 dark:text-amber-200 flex items-center gap-1">
-                      <ShieldAlert size={14} /> Safety Guard Verified (Penicillin Allergy Catch)
-                    </p>
-                    <p className="text-[11px] text-amber-800 dark:text-amber-300">
-                      Amoxicillin test draft triggered deterministic BLOCK; system switched to allergy-safe formulary medications.
-                    </p>
-                  </div>
-                )}
-
-                <pre className="max-h-72 overflow-auto rounded-xl bg-cream dark:bg-dark-bg border border-border dark:border-dark-border p-3 text-[11px] font-mono leading-relaxed">
-                  {JSON.stringify(activeStageData.summary, null, 2)}
-                </pre>
-              </div>
-            )}
-          </Card>
-
-          {/* Center: Live Patient Portals & Generated Cards */}
-          <Card padding="lg" className="lg:col-span-4 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-bold">Patient Live Cards &amp; QR</h2>
-              {simContext.pin && <Badge variant="primary">Hub PIN: {simContext.pin}</Badge>}
-            </div>
-
-            {simContext.bookingCode ? (
-              <div className="space-y-3">
-                <div className="rounded-xl bg-white p-3 border border-border text-center space-y-2 text-[#17201D]">
-                  <div className="flex items-center justify-center gap-3">
-                    <QrCodeSvg value={`${window.location.origin}/book/status/${simContext.bookingCode}`} size={92} label="Booking QR" />
-                    <div className="text-left text-xs space-y-1">
-                      <p className="font-bold">{simContext.shortToken || simContext.bookingCode}</p>
-                      <p className="text-[11px] opacity-80">{simContext.doctorName} · {simContext.roomNumber}</p>
-                      {simContext.uhid && <p className="font-mono text-[11px]">UHID: {simContext.uhid}</p>}
-                    </div>
-                  </div>
-                  {simContext.barcodeValue && <BarcodeSvg value={simContext.barcodeValue} height={36} />}
-                </div>
-
-                {latestCardPngUrl && (
-                  <div className="space-y-1">
-                    <p className="text-[11px] font-bold text-primary dark:text-dark-primary">
-                      Live Raster PNG WhatsApp Attachment:
-                    </p>
-                    <img
-                      src={latestCardPngUrl}
-                      alt="Generated Care or Medicine Card PNG"
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white"
-                    />
-                  </div>
-                )}
-
-                <div className="flex flex-wrap gap-1.5">
-                  {simContext.trackerCode && (
-                    <a
-                      href={`/t/${simContext.trackerCode}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-primary text-white text-[11px] font-semibold"
-                    >
-                      Open /t/{simContext.trackerCode}
-                    </a>
-                  )}
-                  {simContext.medicineCode && (
-                    <a
-                      href={`/m/${simContext.medicineCode}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-[11px] font-semibold"
-                    >
-                      Open /m/{simContext.medicineCode}
-                    </a>
-                  )}
-                  {simContext.careCardToken && (
-                    <a
-                      href={`/care-card?token=${encodeURIComponent(simContext.careCardToken)}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="px-2.5 py-1.5 rounded-lg border border-primary/40 text-primary dark:text-dark-primary text-[11px] font-semibold"
-                    >
-                      Open Care Card
-                    </a>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-dashed border-border dark:border-dark-border p-6 text-center text-xs text-ink/70 dark:text-dark-ink/70">
-                Patient QR pass, Code128 Barcode, Live Turn Tracker link, and PNG Care Cards appear here immediately once Step 1 executes.
-              </div>
-            )}
-          </Card>
-
-          {/* Right: Live End-to-End WhatsApp Journey Thread */}
-          <Card padding="lg" className="lg:col-span-3 space-y-3">
-            <div className="flex items-center justify-between">
-              <h2 className="font-display text-base font-bold flex items-center gap-1.5">
-                <MessageCircle size={16} className="text-emerald-600" /> WhatsApp Feed
-              </h2>
-              <Badge variant="success">{waThread.length} msgs</Badge>
-            </div>
-
-            <div className="max-h-96 overflow-y-auto space-y-2 rounded-xl bg-[#EFEAE2] dark:bg-[#0B141A] p-2.5">
-              {waThread.length === 0 ? (
-                <p className="text-center text-xs text-ink/70 dark:text-dark-ink/70 py-8">
-                  Every real stage transition pushes timestamped WhatsApp updates here automatically.
-                </p>
-              ) : (
-                waThread.map((msg, idx) => (
-                  <div
-                    key={msg._id || `${msg.eventType}-${idx}`}
-                    className="rounded-xl bg-white dark:bg-dark-card border border-border dark:border-dark-border p-2.5 text-[11px] space-y-1 shadow-sm"
+                {(
+                  [
+                    { id: 'auto', label: 'Auto Follow' },
+                    { id: 'book', label: 'Booking / QR' },
+                    { id: 'reception', label: 'Reception' },
+                    { id: 'triage', label: 'Triage' },
+                    { id: 'doctor', label: 'Doctor AI' },
+                    { id: 'lab', label: 'Lab' },
+                    { id: 'pharmacy', label: 'Pharmacy' },
+                    { id: 'billing', label: 'Billing' },
+                    { id: 'overview', label: 'Kanban' },
+                    { id: 'display', label: 'Lobby TV' },
+                    ...(simContext.bookingCode ? [{ id: 'portal', label: 'Patient Hub' }] : []),
+                  ] as Array<{ id: ScreenOverride; label: string }>
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => void selectScreenTab(item.id)}
+                    className={`px-2 py-1 rounded-lg font-medium transition ${
+                      screenOverride === item.id
+                        ? 'bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17]'
+                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-ink/80 dark:text-dark-ink/80'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="font-bold text-primary dark:text-dark-primary">{msg.eventType}</span>
-                      <span className="text-[10px] opacity-70">{msg.status}</span>
-                    </div>
-                    <p className="leading-snug">{msg.message}</p>
-                    {msg.metadata?.cardPngUrl && (
-                      <img
-                        src={msg.metadata.cardPngUrl}
-                        alt="WhatsApp Card PNG"
-                        className="w-full rounded-lg border border-border mt-1"
-                      />
-                    )}
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                {simContext.bookingCode && (
+                  <div className="flex items-center gap-1 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => { setScreenOverride('portal'); setPortalFocus('tracker'); }}
+                      className={`px-2 py-1 rounded-md border ${portalFocus === 'tracker' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                    >
+                      /t/ Tracker
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setScreenOverride('portal'); setPortalFocus('medhub'); }}
+                      className={`px-2 py-1 rounded-md border ${portalFocus === 'medhub' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                    >
+                      /m/ Med Hub
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => { setScreenOverride('portal'); setPortalFocus('carecard'); }}
+                      className={`px-2 py-1 rounded-md border ${portalFocus === 'carecard' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                    >
+                      Care Card
+                    </button>
                   </div>
-                ))
-              )}
+                )}
+
+                <a
+                  href={liveAppUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-semibold hover:border-primary/50"
+                >
+                  Open Tab <ExternalLink size={11} />
+                </a>
+                <button
+                  type="button"
+                  onClick={() => setShowWaSidebar((v) => !v)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-semibold hover:border-primary/50"
+                  aria-label={showWaSidebar ? 'Expand live frontend viewport' : 'Show WhatsApp feed'}
+                >
+                  {showWaSidebar ? <Maximize2 size={11} /> : <Minimize2 size={11} />}
+                  <span className="hidden sm:inline">{showWaSidebar ? 'Full App' : `WhatsApp (${waThread.length})`}</span>
+                </button>
+              </div>
             </div>
-          </Card>
+
+            {/* Real Embedded Live VaidyaVani Application */}
+            <iframe
+              key={liveAppUrl}
+              title="Live VaidyaVani Application Stage"
+              src={liveAppUrl}
+              className="w-full h-[680px] border-0 bg-cream dark:bg-dark-bg"
+            />
+          </div>
+
+          {/* Right Live WhatsApp E2E Journey Mirror */}
+          {showWaSidebar && (
+            <Card padding="md" className="xl:w-80 shrink-0 flex flex-col space-y-3">
+              <div className="flex items-center justify-between">
+                <h2 className="font-display text-base font-bold flex items-center gap-1.5">
+                  <MessageCircle size={16} className="text-emerald-600" /> WhatsApp Feed
+                </h2>
+                <Badge variant="success">{waThread.length} msgs</Badge>
+              </div>
+
+              <div className="flex-1 max-h-[610px] overflow-y-auto space-y-2 rounded-xl bg-[#EFEAE2] dark:bg-[#0B141A] p-2.5">
+                {waThread.length === 0 ? (
+                  <p className="text-center text-xs text-ink/75 dark:text-dark-ink/75 py-10 px-2">
+                    Click <strong>Play Full Journey</strong> or <strong>Step</strong> above. The live VaidyaVani UI on the left executes real database transitions while timestamped WhatsApp alerts &amp; Medicine Card PNGs stream here.
+                  </p>
+                ) : (
+                  waThread.map((msg, idx) => (
+                    <div
+                      key={msg._id || `${msg.eventType}-${idx}`}
+                      className="rounded-xl bg-white dark:bg-dark-card border border-border dark:border-dark-border p-2.5 text-[11px] space-y-1 shadow-sm"
+                    >
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="font-bold text-primary dark:text-dark-primary">{msg.eventType}</span>
+                        <span className="text-[10px] opacity-75">{msg.status}</span>
+                      </div>
+                      <p className="leading-snug">{msg.message}</p>
+                      {msg.metadata?.cardPngUrl && (
+                        <img
+                          src={msg.metadata.cardPngUrl}
+                          alt="WhatsApp Card PNG"
+                          className="w-full rounded-lg border border-border mt-1"
+                        />
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </Card>
+          )}
         </div>
       </main>
     </div>

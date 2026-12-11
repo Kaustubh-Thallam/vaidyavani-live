@@ -16,6 +16,7 @@ import { QueuePatientItem } from '../components/QueuePatientItem';
 import { ConflictModal, isVersionConflictError } from '../components/ConflictModal';
 import { ThermalReceiptView } from '../components/print/ThermalReceiptView';
 import { useVoiceFields } from '../hooks/useVoiceFields';
+import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import {
   getQueue, getBill, previewBill, createBill, settleBill,
@@ -180,6 +181,8 @@ export function BillingPage() {
 
   const total = billLines.reduce((sum, l) => sum + l.amount, 0);
   const queueData = (queue.data || []) as any[];
+
+  useSimVisitFocus(queueData, selectPatient);
 
   const paymentMethods = [
     { value: 'cash', label: 'Cash', icon: <Banknote size={16} /> },

@@ -73,7 +73,7 @@ function SidebarLink({
   );
 }
 
-function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
+export function ThemeToggle({ collapsed = false }: { collapsed?: boolean }) {
   const { theme, setTheme } = useTheme();
   const calmMode = useCalmMode((s) => s.calmMode);
   const toggleCalmMode = useCalmMode((s) => s.toggleCalmMode);

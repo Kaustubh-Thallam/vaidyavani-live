@@ -836,7 +836,29 @@ export async function getPublicClinicRoster(hospitalId?: string) {
       p50Minutes: number;
     }>;
     bookingUrl: string;
+    telephony?: {
+      voiceCallbackAvailable: boolean;
+      twilioVoiceNumber: string | null;
+      whatsappProvider: string;
+      whatsappSimulated: boolean;
+      whatsappSenderHint: string;
+    };
   }>(`/api/v1/booking/public/roster${qs}`);
+}
+
+export async function requestPublicVoiceCallback(data: {
+  phone: string;
+  hospitalId?: string;
+  language?: string;
+}) {
+  return publicJson<{
+    ok: boolean;
+    message: string;
+    call: { callSid: string; status: string; to: string; from: string };
+  }>('/api/v1/booking/public/voice-callback', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  });
 }
 
 export async function recommendBookingSpecialist(data: {

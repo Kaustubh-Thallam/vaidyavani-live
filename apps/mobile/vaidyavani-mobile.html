@@ -264,7 +264,15 @@
     <section id="tab-voice" class="tab-page hidden">
       <div class="card">
         <h2>Voice Calling OP Agent</h2>
-        <p class="muted" style="margin-bottom:8px;">Speak naturally or tap a sample caller phrase in EN / HI / TE.</p>
+        <p class="muted" style="margin-bottom:8px;">Speak live below, or tap <strong>Ring My Phone Free</strong> (₹0 India carrier cost — our Twilio AI calls you).</p>
+        <div id="pstnCallbackBox" style="padding:10px;border-radius:12px;border:1px solid var(--border);background:var(--bg);margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:700;color:var(--primary);margin-bottom:4px;" id="pstnLineHint">Clinic Voice Line: Connecting…</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            <input id="cbPhone" type="tel" style="margin:0;flex:1;min-width:140px;" placeholder="10-digit mobile for free callback" />
+            <button class="btn btn-sm" id="cbBtn" type="button" onclick="triggerPhoneCallback()">📲 Ring My Phone Free</button>
+          </div>
+          <div id="cbStatus" class="muted" style="margin-top:6px;"></div>
+        </div>
         <div class="chat-box" id="voiceChat">
           <div class="bubble agent">Namaste! Tell me your Name, Mobile Number, Age &amp; Symptoms to book your OP token.</div>
         </div>
@@ -315,7 +323,7 @@
         <h2>Staff Quick Mode (Reception / Doctor)</h2>
         <p class="muted" style="margin-bottom:8px;">Uses stateless Bearer JWT so Android APK WebView works cleanly without cookie issues.</p>
         <label for="sEmail">Staff Email</label>
-        <input id="sEmail" value="reception@vaidyavani.org" />
+        <input id="sEmail" value="reception@demo.vaidyavani" />
         <label for="sPass">Password</label>
         <input id="sPass" type="password" value="Demo@1234" />
         <button class="btn" type="button" onclick="staffLogin()">Sign In</button>
@@ -489,6 +497,12 @@
           if (roster.hospital && roster.hospital.name) {
             document.getElementById('clinicTitle').textContent = roster.hospital.name;
           }
+          var hintEl = document.getElementById('pstnLineHint');
+          if (hintEl && roster && roster.telephony) {
+            hintEl.textContent = roster.telephony.twilioVoiceNumber
+              ? 'Free India AI Callback via ' + roster.telephony.twilioVoiceNumber + ' (₹0 carrier cost to receive)'
+              : 'Live Browser & Server AI Voice Ready';
+          }
           var sel = document.getElementById('bDoctor');
           sel.innerHTML = '<option value="">Auto-Recommend Fastest Specialist</option>';
           (roster.doctors || []).forEach(function (d) {
@@ -542,6 +556,8 @@
           '<div style="font-size:12px;margin-top:8px;">Doctor: <strong>' + ((a.doctor && a.doctor.name) || 'Assigned OPD') + '</strong></div>';
         if (a.status === 'PENDING_CHECKIN' && res.demoOtp) {
           html += '<div style="margin-top:8px;padding:8px;background:#FFFCE8;border-radius:10px;font-size:12px;">OTP (WhatsApp Sim): <strong>' + res.demoOtp + '</strong> <button class="btn btn-sm" style="margin-left:6px;" onclick="confirmPassOtp(\'' + a.bookingCode + '\',\'' + res.demoOtp + '\',\'' + targetId + '\')">Verify OTP</button></div>';
+        } else if (a.status === 'PENDING_CHECKIN') {
+          html += '<div style="margin-top:8px;display:flex;gap:6px;justify-content:center;"><input id="otpManual_' + targetId + '" style="margin:0;width:110px;font-family:monospace;text-align:center;" placeholder="4-digit OTP" /><button class="btn btn-sm" onclick="confirmPassOtp(\'' + a.bookingCode + '\',document.getElementById(\'otpManual_' + targetId + '\').value,\'' + targetId + '\')">Verify OTP</button></div>';
         }
         html += '</div>';
         el.innerHTML = html;
@@ -712,6 +728,30 @@
         startSingleListen();
       };
 
+      window.triggerPhoneCallback = async function () {
+        var phone = document.getElementById('cbPhone').value.trim();
+        var st = document.getElementById('cbStatus');
+        var btn = document.getElementById('cbBtn');
+        if (!phone) { st.textContent = 'Enter a 10-digit mobile number.'; return; }
+        btn.disabled = true;
+        st.textContent = 'Placing free AI call...';
+        try {
+          var res = await apiFetch('/api/v1/booking/public/voice-callback', {
+            method: 'POST',
+            body: JSON.stringify({
+              phone: phone,
+              hospitalId: roster && roster.hospital ? roster.hospital.id : undefined,
+              language: activeLang,
+            }),
+          });
+          st.style.color = 'var(--ok)';
+          st.textContent = res.message || 'Ringing your mobile now!';
+        } catch (e) {
+          st.style.color = 'var(--bad)';
+          st.textContent = e.message;
+        } finally { btn.disabled = false; }
+      };
+
       // Turn Tracker & WhatsApp Updates
       window.lookupTrack = async function () {
         var code = document.getElementById('trackInput').value.trim();
@@ -723,7 +763,8 @@
           var waHtml = '<div class="wa-thread"><div style="font-size:11px;font-weight:800;margin-bottom:6px;color:#0B4F44;">WhatsApp Journey Updates</div>';
           (res.whatsappThread || []).forEach(function (m) {
             var cardImg = m.metadata && m.metadata.cardPngUrl ? '<img src="' + m.metadata.cardPngUrl + '" alt="WhatsApp Card" style="width:100%;border-radius:8px;margin-top:6px;border:1px solid var(--border);" onerror="this.style.display=\'none\'" />' : '';
-            waHtml += '<div class="wa-msg"><strong>' + m.eventType + '</strong><br/>' + m.message + cardImg + '</div>';
+            var errNote = m.status === 'failed' && m.lastError ? '<div style="margin-top:4px;font-size:11px;color:var(--bad);">⚠ ' + m.lastError + '</div>' : '';
+            waHtml += '<div class="wa-msg"><strong>' + m.eventType + ' (' + m.status + ')</strong><br/>' + m.message + errNote + cardImg + '</div>';
           });
           if (!res.whatsappThread || res.whatsappThread.length === 0) {
             waHtml += '<div class="muted">No WhatsApp messages yet.</div>';

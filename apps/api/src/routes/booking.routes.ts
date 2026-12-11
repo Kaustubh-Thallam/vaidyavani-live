@@ -11,6 +11,7 @@ router.get('/public/roster', ctrl.getPublicClinicRoster);
 router.post('/public/recommend', ctrl.recommendBookingSpecialist);
 router.post('/public', ctrl.createPublicBooking);
 router.post('/public/voice-turn', ctrl.handleVoiceBookingTurn);
+router.post('/public/voice-callback', ctrl.requestPublicVoiceCallback);
 router.post('/public/:code/verify-otp', ctrl.verifyBookingOtp);
 router.post('/public/:code/self-check-in', ctrl.selfCheckInWithOtp);
 router.get('/public/:code', ctrl.getPublicBookingStatus);

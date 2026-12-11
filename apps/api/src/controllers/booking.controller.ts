@@ -30,6 +30,7 @@ import { Visit } from '../models/Visit.js';
 import { Notification } from '../models/Notification.js';
 import { NotificationOutbox } from '../models/NotificationOutbox.js';
 import { computePhoneBlindHashes } from '../services/pii-crypto.js';
+import { getLiveCommsReadiness, normalizePhoneE164, placeTwilioVoiceCall } from '../services/adapters.js';
 import {
   allocateUniqueTrackerCode,
   buildPublicUrl,
@@ -577,10 +578,108 @@ export async function getPublicClinicRoster(req: Request, res: Response, next: N
       res.status(404).json({ error: { code: 'HOSPITAL_NOT_FOUND', message: 'Clinic not found.' } });
       return;
     }
+    const readiness = getLiveCommsReadiness(req);
+    const voiceFrom = (process.env.TWILIO_VOICE_FROM ?? env.TWILIO_VOICE_FROM ?? '').trim();
+    const waFrom = (process.env.TWILIO_WHATSAPP_FROM ?? env.TWILIO_WHATSAPP_FROM ?? '').trim();
     res.json({
       ...roster,
       bookingUrl: `/book/${roster.hospital.id}`,
+      telephony: {
+        voiceCallbackAvailable: readiness.twilioVoiceConfigured && readiness.isPublicHttps,
+        twilioVoiceNumber: voiceFrom || null,
+        whatsappProvider: readiness.activeMessagingProvider,
+        whatsappSimulated: readiness.messagingSimulated,
+        whatsappSenderHint:
+          readiness.activeMessagingProvider === 'meta_whatsapp'
+            ? '+1 555-659-9853 (Meta Cloud API)'
+            : readiness.activeMessagingProvider === 'twilio'
+              ? `${waFrom || 'whatsapp:+14155238886'} (Twilio Sandbox)`
+              : 'Simulated WhatsApp Feed',
+      },
     });
+  } catch (err) {
+    next(err);
+  }
+}
+
+// ponytail: per-instance phone cooldown guards outbound callback abuse; move to Redis if multi-instance scaling needs global throttle
+const voiceCallbackCooldown = new Map<string, number>();
+
+export async function requestPublicVoiceCallback(req: Request, res: Response, next: NextFunction) {
+  try {
+    const rawPhone = typeof req.body?.phone === 'string' ? req.body.phone.trim() : '';
+    const rawLang = String(req.body?.language || 'en');
+    const language = (['en', 'hi', 'te'].includes(rawLang) ? rawLang : 'en') as Language;
+    const reqHospitalId = typeof req.body?.hospitalId === 'string' ? req.body.hospitalId : undefined;
+
+    let phoneE164: string;
+    try {
+      phoneE164 = normalizePhoneE164(rawPhone);
+    } catch {
+      res.status(400).json({ error: { code: 'INVALID_PHONE', message: 'Enter a valid 10-digit Indian mobile or E.164 number.' } });
+      return;
+    }
+
+    const readiness = getLiveCommsReadiness(req);
+    if (!readiness.twilioVoiceConfigured || !readiness.isPublicHttps) {
+      res.status(400).json({
+        error: {
+          code: 'VOICE_CALLBACK_UNAVAILABLE',
+          message: 'PSTN AI callback requires Twilio Voice credentials and a public HTTPS URL. Use the Live Browser Voice Agent below.',
+        },
+      });
+      return;
+    }
+
+    const now = Date.now();
+    const lastAt = voiceCallbackCooldown.get(phoneE164) || 0;
+    if (now - lastAt < 45_000) {
+      const waitSec = Math.ceil((45_000 - (now - lastAt)) / 1000);
+      res.status(429).json({
+        error: {
+          code: 'CALLBACK_COOLDOWN',
+          message: `Callback already placed recently. Please wait ${waitSec}s before requesting another ring.`,
+        },
+      });
+      return;
+    }
+    if (voiceCallbackCooldown.size > 500) {
+      for (const [k, ts] of voiceCallbackCooldown.entries()) {
+        if (now - ts > 60_000) voiceCallbackCooldown.delete(k);
+      }
+    }
+
+    const roster = await loadClinicRoster(reqHospitalId);
+    const hospitalId = roster?.hospital?.id;
+    const hospParam = hospitalId ? `&hospitalId=${encodeURIComponent(hospitalId)}` : '';
+    const webhookUrl = buildPublicUrl(`/api/v1/webhooks/twilio/voice?direction=outbound&language=${language}${hospParam}`, req);
+    const statusCallbackUrl = buildPublicUrl('/api/v1/webhooks/twilio/voice/status', req);
+
+    try {
+      const call = await placeTwilioVoiceCall({
+        to: phoneE164,
+        webhookUrl,
+        statusCallbackUrl,
+      });
+      voiceCallbackCooldown.set(phoneE164, now);
+      res.status(201).json({
+        ok: true,
+        call,
+        message: `Ringing ${call.to} from ${call.from} now (free incoming call in India). Answer to speak with VaidyaVani AI!`,
+      });
+    } catch (twilioErr: any) {
+      const msg = String(twilioErr?.message || '');
+      if (/unverified|21219/i.test(msg)) {
+        res.status(400).json({
+          error: {
+            code: 'TWILIO_TRIAL_UNVERIFIED',
+            message: 'Twilio Trial accounts can only place free callbacks to Verified Caller IDs. Verify your number in Twilio Console or use the free in-browser Voice Agent right below.',
+          },
+        });
+        return;
+      }
+      throw twilioErr;
+    }
   } catch (err) {
     next(err);
   }
@@ -844,7 +943,7 @@ export async function getPublicBookingStatus(req: Request, res: Response, next: 
           ? { $or: [{ visitId: appt.linkedVisitId }, { 'metadata.bookingCode': appt.bookingCode }] }
           : { 'metadata.bookingCode': appt.bookingCode }),
       })
-        .select('eventType channel status message sentAt createdAt metadata templateId')
+        .select('eventType channel status provider lastError message sentAt createdAt metadata templateId')
         .sort({ createdAt: 1 })
         .limit(20)
         .lean(),
