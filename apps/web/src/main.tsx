@@ -19,7 +19,27 @@ const queryClient = new QueryClient({
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator && import.meta.env.PROD) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || refreshing) return;
+      const last = Number(sessionStorage.getItem('vv_sw_reload_ts') || '0');
+      if (Date.now() - last < 5000) return;
+      sessionStorage.setItem('vv_sw_reload_ts', String(Date.now()));
+      refreshing = true;
+      window.location.reload();
+    });
+    navigator.serviceWorker
+      .register('/sw.js', { updateViaCache: 'none' })
+      .then((reg) => {
+        reg.update().catch(() => {});
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState === 'visible') {
+            reg.update().catch(() => {});
+          }
+        });
+      })
+      .catch(() => {});
   });
 }
 

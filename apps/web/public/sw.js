@@ -27,6 +27,12 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
+
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   if (request.method !== 'GET') return;
@@ -42,10 +48,10 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Navigation requests: network first with cached app-shell fallback for offline cold starts
+  // Navigation requests: always bypass browser HTTP cache when online so deploys never stay stale
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request)
+      fetch(request.url, { cache: 'no-store', credentials: 'same-origin' })
         .then((res) => {
           const clone = res.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put('/index.html', clone)).catch(() => {});

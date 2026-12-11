@@ -3,6 +3,26 @@
   "installCommand": "pnpm install --frozen-lockfile",
   "buildCommand": "pnpm --filter @vaidyavani/shared build && pnpm --filter @vaidyavani/web build",
   "outputDirectory": "apps/web/dist",
+  "headers": [
+    {
+      "source": "/sw.js",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/((?!assets/|scenes/|fonts/|manifest\\.webmanifest|sw\\.js|icon\\.svg|favicon\\.ico|api/|mobile).*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://vaidyavani-live.onrender.com/api/:path*" },
     { "source": "/mobile", "destination": "https://vaidyavani-live.onrender.com/mobile" },
