@@ -9,6 +9,7 @@ import type { ExtractionResult, ExtractionProvider } from './extraction-provider
 import { DESK_EXTRACTION_FIELDS, validateExtractedOutput } from './extraction-provider.js';
 import { RuleExtractionProvider } from './rule-extraction.js';
 import { redactPII } from './pii-redactor.js';
+import { ollamaChatJson } from './ollama-client.js';
 import { env } from '../config/env.js';
 
 const LANGUAGE_NAMES: Record<Language, string> = { en: 'English', hi: 'Hindi', te: 'Telugu' };
@@ -48,6 +49,31 @@ export class LlmExtractionProvider implements ExtractionProvider {
   private fallback = new RuleExtractionProvider();
 
   async extract(transcript: string, desk: Desk, language: Language, patientName?: string): Promise<ExtractionResult> {
+    const start = Date.now();
+    const { redacted } = redactPII(transcript, patientName);
+    const systemPrompt = buildSystemPrompt(desk, language);
+
+    if (env.LLM_PROVIDER === 'ollama') {
+      try {
+        const { text } = await ollamaChatJson({
+          systemPrompt,
+          userPrompt: `Transcript:\n"${redacted}"`,
+          timeoutMs: 4500,
+        });
+        const parsed = JSON.parse(stripJsonFences(text));
+        const validated = validateExtractedOutput(desk, parsed);
+        return {
+          data: validated.data,
+          confidence: validated.confidence,
+          provider: 'ollama',
+          latencyMs: Date.now() - start,
+        };
+      } catch {
+        const fallbackResult = await this.fallback.extract(transcript, desk, language);
+        return { ...fallbackResult, provider: 'rule-fallback', latencyMs: Date.now() - start };
+      }
+    }
+
     const apiKey = env.LLM_API_KEY;
     const apiUrl = env.AI_API_URL || (env.LLM_PROVIDER === 'openai'
       ? 'https://api.openai.com/v1/chat/completions'
@@ -57,12 +83,6 @@ export class LlmExtractionProvider implements ExtractionProvider {
       // No API key — use rule fallback
       return this.fallback.extract(transcript, desk, language);
     }
-
-    const start = Date.now();
-
-    // Redact PII (phones, ABHA numbers, known patient name) before leaving the server
-    const { redacted } = redactPII(transcript, patientName);
-    const systemPrompt = buildSystemPrompt(desk, language);
 
     try {
       const result = await this.callLLM(apiKey, apiUrl, desk, systemPrompt, redacted);

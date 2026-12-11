@@ -1,0 +1,63 @@
+services:
+  - type: web
+    name: vaidyavani-live
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install -g --force pnpm@9.15.4 && pnpm install --prod=false --frozen-lockfile && pnpm build
+    startCommand: node apps/api/dist/server.js
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "4000"
+      - key: PUBLIC_BASE_URL
+        value: auto
+      - key: AUTO_SYNC_TWILIO_WEBHOOKS
+        value: "true"
+      - key: AUTO_SEED_DEMO
+        value: "true"
+      - key: COOKIE_SECURE
+        value: "true"
+      - key: ALLOW_DEMO_SECRETS
+        value: "false"
+      - key: SPEECH_PROVIDER
+        value: browser
+      - key: EXTRACTION_PROVIDER
+        value: rule
+      - key: MESSAGING_PROVIDER
+        value: meta_whatsapp
+      - key: JWT_ACCESS_SECRET
+        generateValue: true
+      - key: JWT_REFRESH_SECRET
+        generateValue: true
+      - key: CSRF_SECRET
+        generateValue: true
+      - key: PII_ENCRYPTION_KEY
+        generateValue: true
+      - key: PII_HMAC_KEY
+        generateValue: true
+      - key: MONGODB_URI
+        sync: false
+      - key: CLIENT_ORIGIN
+        sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_VOICE_FROM
+        sync: false
+      - key: TWILIO_WHATSAPP_FROM
+        value: "whatsapp:+14155238886"
+      - key: META_WA_ACCESS_TOKEN
+        sync: false
+      - key: META_WA_PHONE_NUMBER_ID
+        sync: false
+      - key: META_WA_VERIFY_TOKEN
+        value: vaidyavani-wa-verify
+      - key: META_WA_APP_SECRET
+        sync: false
+      - key: META_WA_TEMPLATE_NAME
+        value: hello_world

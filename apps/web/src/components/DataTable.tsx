@@ -3,6 +3,7 @@ import { clsx } from 'clsx';
 import { ArrowUpDown, Search, ChevronLeft, ChevronRight } from 'lucide-react';
 import { Input } from './Input';
 import { Button } from './Button';
+import { useDebouncedValue } from '../hooks/usePerformance';
 
 export interface ColumnDef<T> {
   key: string;
@@ -34,15 +35,16 @@ export function DataTable<T>({
   emptyMessage = 'No records match your filters.',
 }: DataTableProps<T>) {
   const [query, setQuery] = useState('');
+  const debouncedQuery = useDebouncedValue(query, 180);
   const [sortKey, setSortKey] = useState<string | null>(null);
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('asc');
   const [page, setPage] = useState(1);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     if (!q || !searchFilter) return data;
     return data.filter((row) => searchFilter(row, q));
-  }, [data, query, searchFilter]);
+  }, [data, debouncedQuery, searchFilter]);
 
   const sorted = useMemo(() => {
     if (!sortKey) return filtered;

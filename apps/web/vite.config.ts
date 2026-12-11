@@ -16,7 +16,7 @@ function vaidyavaniPwaPlugin(): Plugin {
       const assetUrls = fs.existsSync(assetsDir)
         ? fs
             .readdirSync(assetsDir)
-            .filter((f) => f.endsWith('.js') || f.endsWith('.css'))
+            .filter((f) => /^(index|vendor-react)-.*\.(js|css)$/.test(f))
             .map((f) => `/assets/${f}`)
         : [];
 
@@ -58,6 +58,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    allowedHosts: true,
     proxy: {
       '/api': {
         target: 'http://localhost:4000',

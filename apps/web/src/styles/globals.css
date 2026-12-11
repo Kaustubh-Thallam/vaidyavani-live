@@ -1,10 +1,43 @@
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@300;400;500;600;700&display=swap');
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/noto-sans-devanagari-devanagari-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Sans Devanagari';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/noto-sans-devanagari-devanagari-700-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Sans Telugu';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/noto-sans-telugu-telugu-400-normal.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Noto Sans Telugu';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/noto-sans-telugu-telugu-700-normal.woff2') format('woff2');
+}
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
+  .font-indic {
+    font-family: 'Inter', 'Noto Sans Devanagari', 'Noto Sans Telugu', system-ui, sans-serif;
+  }
   :root {
     --color-cream: #FFFCE8;
     --color-ink: #17201D;
@@ -66,6 +99,77 @@
       radial-gradient(circle at 12% 10%, rgba(95, 212, 192, 0.08), transparent 44%),
       radial-gradient(circle at 88% 85%, rgba(255, 181, 71, 0.05), transparent 40%);
   }
+}
+
+@layer utilities {
+  /* Stage 1 Reception frosted cards + solid elevated inputs */
+  .reception-glass-card {
+    background-color: rgba(255, 255, 255, 0.88) !important;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+    border-color: #EAE4D3 !important;
+    box-shadow: 0 12px 34px -10px rgba(11, 79, 68, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .dark .reception-glass-card {
+    background-color: rgba(20, 36, 32, 0.86) !important;
+    border-color: #233B34 !important;
+    box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(95, 212, 192, 0.1);
+  }
+
+  .reception-frosted-surface input:not([type="checkbox"]):not([type="radio"]),
+  .reception-frosted-surface select,
+  .reception-frosted-surface textarea {
+    background-color: #FFFFFF !important;
+    background-image: none !important;
+  }
+
+  .dark .reception-frosted-surface input:not([type="checkbox"]):not([type="radio"]),
+  .dark .reception-frosted-surface select,
+  .dark .reception-frosted-surface textarea {
+    background-color: #0B1411 !important;
+    background-image: none !important;
+  }
+}
+
+@keyframes vv-scene-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.008); }
+}
+
+@keyframes vv-window-shimmer {
+  0%, 100% { opacity: 0.14; transform: translateX(-8%) skewX(-12deg); }
+  50% { opacity: 0.32; transform: translateX(8%) skewX(-12deg); }
+}
+
+@keyframes vv-mote-drift {
+  0%, 100% { transform: translate3d(0, 0, 0); opacity: 0.25; }
+  50% { transform: translate3d(6px, -12px, 0); opacity: 0.65; }
+}
+
+@keyframes vv-mic-ring {
+  0% { transform: translate(-50%, -50%) scale(0.55); opacity: 0.72; }
+  100% { transform: translate(-50%, -50%) scale(2.15); opacity: 0; }
+}
+
+@keyframes vv-droplet-float {
+  0%, 100% { transform: translate(-50%, -50%) translateY(0px); }
+  50% { transform: translate(-50%, -50%) translateY(-3px); }
+}
+
+@keyframes vv-sunbeam-drift {
+  0%, 100% { opacity: 0.16; transform: translateX(-3%) skewX(-16deg); }
+  50% { opacity: 0.34; transform: translateX(4%) skewX(-16deg); }
+}
+
+@keyframes vv-counter-glow {
+  0%, 100% { opacity: 0.25; }
+  50% { opacity: 0.62; }
+}
+
+@keyframes vv-eq-bar {
+  0%, 100% { transform: scaleY(0.35); }
+  50% { transform: scaleY(1); }
 }
 
 /* Respect reduced motion */

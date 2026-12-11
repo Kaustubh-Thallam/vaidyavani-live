@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import type { ClientSession } from 'mongoose';
 import { AuditLog, type IAuditLog } from '../models/AuditLog.js';
 import type { AuditAction, AuditVerifyResult, EntityType, Role } from '@vaidyavani/shared';
 
@@ -13,6 +14,7 @@ interface AuditEntry {
   reason?: string;
   ip?: string;
   hospitalId: string;
+  session?: ClientSession;
 }
 
 const GENESIS_HASH = '0'.repeat(64);
@@ -63,26 +65,32 @@ export function computeAuditHash(params: {
  * Write a hash-chained audit log entry. On failure, retry once and log the error.
  */
 export async function writeAudit(entry: AuditEntry): Promise<IAuditLog | null> {
+  const { session, ...rest } = entry;
   const attemptWrite = async () => {
-    const latest = await AuditLog.findOne({ hospitalId: entry.hospitalId, seq: { $exists: true } })
+    const query = AuditLog.findOne({ hospitalId: rest.hospitalId, seq: { $exists: true } })
       .sort({ seq: -1 })
-      .select('seq entryHash')
-      .lean();
+      .select('seq entryHash');
+    if (session) query.session(session);
+    const latest = await query.lean();
     const seq = (latest?.seq ?? 0) + 1;
     const prevHash = latest?.entryHash || GENESIS_HASH;
     const entryHash = computeAuditHash({
-      hospitalId: String(entry.hospitalId),
+      hospitalId: String(rest.hospitalId),
       seq,
-      actorId: String(entry.actorId),
-      role: entry.role,
-      action: entry.action,
-      entityType: entry.entityType,
-      entityId: entry.entityId ? String(entry.entityId) : '',
-      after: entry.after,
-      reason: entry.reason,
+      actorId: String(rest.actorId),
+      role: rest.role,
+      action: rest.action,
+      entityType: rest.entityType,
+      entityId: rest.entityId ? String(rest.entityId) : '',
+      after: rest.after,
+      reason: rest.reason,
       prevHash,
     });
-    return AuditLog.create({ ...entry, seq, prevHash, entryHash });
+    if (session) {
+      const created = await AuditLog.create([{ ...rest, seq, prevHash, entryHash }], { session });
+      return created[0];
+    }
+    return AuditLog.create({ ...rest, seq, prevHash, entryHash });
   };
 
   try {

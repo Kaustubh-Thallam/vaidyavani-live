@@ -4,14 +4,19 @@
 // Missing / zero-sample metrics return null ("Needs more data").
 // ══════════════════════════════════════════════
 
-import { DESKS, LANGUAGES } from '@vaidyavani/shared';
+import { DESKS, LANGUAGES, isCarryoverVisit } from '@vaidyavani/shared';
 import { Visit } from '../models/Visit.js';
 import { Vitals } from '../models/Vitals.js';
 import { VoiceEvent } from '../models/VoiceEvent.js';
 import { LabResult } from '../models/LabResult.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { Drug } from '../models/Drug.js';
+import { Dispense } from '../models/Dispense.js';
+import { DoseReminder } from '../models/DoseReminder.js';
+import { EtaSnapshot } from '../models/EtaSnapshot.js';
+import { NotificationOutbox } from '../models/NotificationOutbox.js';
 import { Hospital, type IPilotBaseline } from '../models/Hospital.js';
+import { applyBranchFilter, normalizeBranchCode } from '../utils/branch-filter.js';
 
 export interface VoiceBenchmarkBucket {
   events: number;
@@ -28,12 +33,21 @@ export interface DeskDurationMetric {
 }
 
 export interface InsightsReport {
+  telemetryMode: 'live' | 'all';
+  branchCode: string | null;
+  branches: Array<{ code: string; name: string; active: boolean }>;
+  demoSeedCounts: {
+    visits: number;
+    voiceEvents: number;
+  };
   dateRange: { from: string | null; to: string | null };
   summary: {
     totalVisits: number;
     completedVisits: number;
     abandonedVisits: number;
     activeVisits: number;
+    liveActiveVisits: number;
+    carryoverActiveVisits: number;
     patientsPerHour: number | null;
     avgQueueWaitSec: number | null;
     queueWaitSampleSize: number;
@@ -70,12 +84,46 @@ export interface InsightsReport {
     verifiedCount: number;
     unverifiedCount: number;
     deprecatedCount: number;
+    verifiedPct: number | null;
     lowStockItems: Array<{ code: string; name: string; stock: number; reorderLevel: number }>;
   };
   voiceBenchmarks: {
     byLanguage: Array<{ language: string } & VoiceBenchmarkBucket>;
     byDesk: Array<{ desk: string } & VoiceBenchmarkBucket>;
     byProvider: Array<{ provider: string } & VoiceBenchmarkBucket>;
+  };
+  waitPromiseAccuracy: {
+    sampleSize: number;
+    withinP80Pct: number | null;
+    meanAbsErrorMin: number | null;
+  };
+  dawaSaathi: {
+    totalDispensed: number;
+    kitMix: { A: number; B: number; C: number };
+    teachBackEligible: number;
+    teachBackPassedCount: number;
+    teachBackFirstAttemptPct: number | null;
+    remindersSentOrAcked: number;
+    remindersAcked: number;
+    reminderAckPct: number | null;
+    caregiverEscalations: number;
+    ivrMedicationRecoveries: number;
+    adherenceNote: string;
+  };
+  noShowStats: {
+    noShowCount: number;
+    recoveredCount: number;
+    recoveryRatePct: number | null;
+  };
+  modelledMessagingCost: {
+    isEstimate: true;
+    whatsappSent: number;
+    smsSent: number;
+    voiceCallsSent: number;
+    totalEstimatedInr: number;
+    costPerVisitInr: number | null;
+    unitRatesInr: { whatsapp: number; sms: number; voice: number };
+    disclaimer: string;
   };
 }
 
@@ -120,22 +168,42 @@ export async function computeHospitalInsights(params: {
   hospitalId: string;
   from?: Date;
   to?: Date;
+  telemetry?: 'live' | 'all';
+  branchCode?: string;
 }): Promise<InsightsReport> {
-  const { hospitalId, from, to } = params;
+  const { hospitalId, from, to, telemetry = 'live' } = params;
+  const normalizedBranch = normalizeBranchCode(params.branchCode);
 
   const visitFilter: Record<string, any> = { hospitalId };
   const dateFilter: Record<string, any> = {};
   if (from) dateFilter.$gte = from;
   if (to) dateFilter.$lte = to;
   if (from || to) visitFilter.createdAt = dateFilter;
-
-  const visits = await Visit.find(visitFilter).sort({ createdAt: 1 }).lean();
-  const visitIds = visits.map((v) => v._id);
+  if (telemetry === 'live') visitFilter.isDemoSeed = { $ne: true };
+  applyBranchFilter(visitFilter, normalizedBranch);
 
   const eventFilter: Record<string, any> = { hospitalId };
   if (from || to) eventFilter.createdAt = dateFilter;
+  if (telemetry === 'live') eventFilter.isDemoSeed = { $ne: true };
 
-  const [vitalsList, voiceEvents, labResults, auditOverrides, drugs] = await Promise.all([
+  const [hospitalDoc, visits, demoSeedVisitsCount, demoSeedEventsCount] = await Promise.all([
+    Hospital.findById(hospitalId).select('settings.branches').lean(),
+    Visit.find(visitFilter).sort({ createdAt: 1 }).lean(),
+    Visit.countDocuments(applyBranchFilter({ hospitalId, isDemoSeed: true }, normalizedBranch)),
+    VoiceEvent.countDocuments({ hospitalId, isDemoSeed: true }),
+  ]);
+  const visitIds = visits.map((v) => v._id);
+  const branches = (hospitalDoc?.settings?.branches || [{ code: 'MAIN', name: 'Main OPD Campus', active: true }]).map(
+    (b: any) => ({
+      code: String(b.code || 'MAIN'),
+      name: String(b.name || b.code || 'Main OPD Campus'),
+      active: b.active !== false,
+    }),
+  );
+
+  const branchScopedVisitFilter = normalizedBranch ? { visitId: { $in: visitIds } } : {};
+
+  const [vitalsList, voiceEvents, labResults, auditOverrides, ivrMedRecoveries, drugs, settledSnapshots, dispenses, doseReminders, sentOutbox] = await Promise.all([
     visitIds.length ? Vitals.find({ visitId: { $in: visitIds } }).lean() : Promise.resolve([]),
     VoiceEvent.find(eventFilter).lean(),
     visitIds.length ? LabResult.find({ visitId: { $in: visitIds } }).lean() : Promise.resolve([]),
@@ -144,14 +212,44 @@ export async function computeHospitalInsights(params: {
       action: 'OVERRIDE',
       ...(from || to ? { createdAt: dateFilter } : {}),
     }),
+    AuditLog.countDocuments({
+      hospitalId,
+      reason: 'IVR_MED_RECOVERY',
+      ...(from || to ? { createdAt: dateFilter } : {}),
+    }),
     Drug.find({ hospitalId }).sort({ stock: 1 }).lean(),
+    EtaSnapshot.find({
+      hospitalId,
+      actualCalledAt: { $exists: true },
+      ...(telemetry === 'live' ? { isDemoSeed: { $ne: true } } : {}),
+      ...(from || to ? { createdAt: dateFilter } : {}),
+      ...branchScopedVisitFilter,
+    }).select('withinP80 errorMinutes').lean(),
+    visitIds.length ? Dispense.find({ visitId: { $in: visitIds } }).select('kitLevel teachBack').lean() : Promise.resolve([]),
+    DoseReminder.find({
+      hospitalId,
+      ...(telemetry === 'live' ? { isDemoSeed: { $ne: true } } : {}),
+      ...(from || to ? { createdAt: dateFilter } : {}),
+      ...branchScopedVisitFilter,
+    }).select('status escalatedAt').lean(),
+    NotificationOutbox.find({
+      hospitalId,
+      status: { $in: ['sent', 'delivered'] },
+      ...(telemetry === 'live' ? { isDemoSeed: { $ne: true } } : {}),
+      ...(from || to ? { createdAt: dateFilter } : {}),
+      ...branchScopedVisitFilter,
+    }).select('channel').lean(),
   ]);
 
-  // 1. Summary & patients/hour
+  // 1. Summary & patients/hour (separate >24h carryover visits cleanly)
+  const nowMs = Date.now();
   const totalVisits = visits.length;
   const completedVisits = visits.filter((v) => v.state === 'COMPLETED').length;
   const abandonedVisits = visits.filter((v) => v.state === 'ABANDONED').length;
-  const activeVisits = visits.filter((v) => v.state !== 'COMPLETED' && v.state !== 'ABANDONED').length;
+  const activeVisitsList = visits.filter((v) => v.state !== 'COMPLETED' && v.state !== 'ABANDONED' && v.state !== 'NO_SHOW');
+  const activeVisits = activeVisitsList.length;
+  const carryoverActiveVisits = activeVisitsList.filter((v) => isCarryoverVisit(v as any, nowMs)).length;
+  const liveActiveVisits = activeVisits - carryoverActiveVisits;
 
   let patientsPerHour: number | null = null;
   if (visits.length >= 2) {
@@ -266,13 +364,71 @@ export async function computeHospitalInsights(params: {
     ...summarizeVoiceBucket(voiceEvents.filter((ev) => (ev.provider || 'unspecified') === provider)),
   }));
 
+  const etaSampleSize = settledSnapshots.length;
+  const withinP80Pct = etaSampleSize >= 30
+    ? Math.round((settledSnapshots.filter((s) => s.withinP80).length / etaSampleSize) * 100)
+    : null;
+  const meanAbsErrorMin = etaSampleSize >= 30
+    ? Math.round((settledSnapshots.reduce((sum, s) => sum + Math.abs(s.errorMinutes ?? 0), 0) / etaSampleSize) * 10) / 10
+    : null;
+
+  // 7. Dawa Saathi adherence & kit analytics (minimum n=10 sample guard -> null "Needs more data")
+  const kitMix = { A: 0, B: 0, C: 0 };
+  let teachBackEligible = 0;
+  let teachBackPassedCount = 0;
+  for (const d of dispenses) {
+    const k = ((d as any).kitLevel || 'A') as 'A' | 'B' | 'C';
+    if (k === 'A' || k === 'B' || k === 'C') kitMix[k] += 1;
+    const tb = (d as any).teachBack;
+    if (tb?.status) {
+      teachBackEligible += 1;
+      if (tb.status === 'passed' || tb.status === 'demonstrated') teachBackPassedCount += 1;
+    }
+  }
+  const teachBackFirstAttemptPct = teachBackEligible >= 10
+    ? Math.round((teachBackPassedCount / teachBackEligible) * 100)
+    : null;
+
+  const remindersSentOrAcked = doseReminders.filter((r: any) =>
+    ['sent', 'escalated', 'acknowledged'].includes(r.status),
+  ).length;
+  const remindersAcked = doseReminders.filter((r: any) => r.status === 'acknowledged').length;
+  const caregiverEscalations = doseReminders.filter((r: any) => r.status === 'escalated' || Boolean(r.escalatedAt)).length;
+  const reminderAckPct = remindersSentOrAcked >= 10
+    ? Math.round((remindersAcked / remindersSentOrAcked) * 100)
+    : null;
+
+  const noShowCount = visits.filter((v: any) => v.state === 'NO_SHOW' || Boolean(v.noShowAt)).length;
+  const recoveredCount = visits.filter(
+    (v: any) => Boolean(v.noShowAt) && v.state !== 'NO_SHOW' && v.state !== 'ABANDONED',
+  ).length;
+  const recoveryRatePct = noShowCount >= 5 ? Math.round((recoveredCount / noShowCount) * 100) : null;
+
+  const unitRatesInr = { whatsapp: 0.15, sms: 0.18, voice: 0.6 };
+  const whatsappSent = sentOutbox.filter((o: any) => o.channel === 'whatsapp').length;
+  const smsSent = sentOutbox.filter((o: any) => o.channel === 'sms').length;
+  const voiceCallsSent = sentOutbox.filter((o: any) => o.channel === 'voice').length;
+  const totalEstimatedInr = Math.round(
+    (whatsappSent * unitRatesInr.whatsapp + smsSent * unitRatesInr.sms + voiceCallsSent * unitRatesInr.voice) * 100,
+  ) / 100;
+  const costPerVisitInr = totalVisits > 0 ? Math.round((totalEstimatedInr / totalVisits) * 100) / 100 : null;
+
   return {
+    telemetryMode: telemetry,
+    branchCode: normalizedBranch || null,
+    branches,
+    demoSeedCounts: {
+      visits: demoSeedVisitsCount,
+      voiceEvents: demoSeedEventsCount,
+    },
     dateRange: { from: from ? from.toISOString() : null, to: to ? to.toISOString() : null },
     summary: {
       totalVisits,
       completedVisits,
       abandonedVisits,
       activeVisits,
+      liveActiveVisits,
+      carryoverActiveVisits,
       patientsPerHour,
       avgQueueWaitSec: avgOrNull(waitDurations),
       queueWaitSampleSize: waitDurations.length,
@@ -309,6 +465,7 @@ export async function computeHospitalInsights(params: {
       verifiedCount,
       unverifiedCount,
       deprecatedCount,
+      verifiedPct: drugs.length > 0 ? Math.round((verifiedCount / drugs.length) * 100) : null,
       lowStockItems,
     },
     voiceBenchmarks: {
@@ -316,10 +473,43 @@ export async function computeHospitalInsights(params: {
       byDesk,
       byProvider,
     },
+    waitPromiseAccuracy: {
+      sampleSize: etaSampleSize,
+      withinP80Pct,
+      meanAbsErrorMin,
+    },
+    dawaSaathi: {
+      totalDispensed: dispenses.length,
+      kitMix,
+      teachBackEligible,
+      teachBackPassedCount,
+      teachBackFirstAttemptPct,
+      remindersSentOrAcked,
+      remindersAcked,
+      reminderAckPct,
+      caregiverEscalations,
+      ivrMedicationRecoveries: ivrMedRecoveries,
+      adherenceNote: 'Adherence improvement is a pilot measurement hypothesis (minimum n=10 required before reporting percentage).',
+    },
+    noShowStats: {
+      noShowCount,
+      recoveredCount,
+      recoveryRatePct,
+    },
+    modelledMessagingCost: {
+      isEstimate: true,
+      whatsappSent,
+      smsSent,
+      voiceCallsSent,
+      totalEstimatedInr,
+      costPerVisitInr,
+      unitRatesInr,
+      disclaimer: 'Estimated from public India rate cards (WhatsApp ~₹0.15, DLT SMS ~₹0.18, IVR Voice ~₹0.60); not billed invoices.',
+    },
   };
 }
 
-export async function getPilotReportData(params: { hospitalId: string; from?: Date; to?: Date }) {
+export async function getPilotReportData(params: { hospitalId: string; from?: Date; to?: Date; telemetry?: 'live' | 'all'; branchCode?: string }) {
   const [insights, hospital] = await Promise.all([
     computeHospitalInsights(params),
     Hospital.findById(params.hospitalId).lean(),
@@ -349,9 +539,15 @@ export async function getPilotReportData(params: { hospitalId: string; from?: Da
   return {
     hospitalName: hospital?.name || 'Hospital',
     generatedAt: new Date().toISOString(),
+    branchCode: insights.branchCode,
+    branches: insights.branches,
     baseline,
     summary: insights.summary,
     voiceVsTyped: insights.voiceVsTyped,
+    waitPromiseAccuracy: insights.waitPromiseAccuracy,
+    noShowStats: insights.noShowStats,
+    dawaSaathi: insights.dawaSaathi,
+    modelledMessagingCost: insights.modelledMessagingCost,
     rows,
   };
 }
@@ -375,6 +571,12 @@ export function insightsToCsv(report: InsightsReport): string {
   lines.push(['AI correction rate (%)', report.voiceVsTyped.correctionRatePct, `${report.voiceVsTyped.totalEditedFields} edited / ${report.voiceVsTyped.totalExtractedFields} extracted`].map(csvCell).join(','));
   lines.push(['Safety flags caught', report.safetyFlags.total, `Critical vitals: ${report.safetyFlags.criticalVitalsVisits}; Critical labs: ${report.safetyFlags.criticalLabResults}`].map(csvCell).join(','));
   lines.push(['Low stock drugs', report.stockHealth.lowStockCount, `Total formulary: ${report.stockHealth.totalDrugs}`].map(csvCell).join(','));
+  lines.push(['Wait-promise accuracy (%)', report.waitPromiseAccuracy.withinP80Pct, `n=${report.waitPromiseAccuracy.sampleSize} (min 30)`].map(csvCell).join(','));
+  lines.push(['Dawa Saathi Kit mix', `${report.dawaSaathi.kitMix.A}/${report.dawaSaathi.kitMix.B}/${report.dawaSaathi.kitMix.C}`, `Total dispensed: ${report.dawaSaathi.totalDispensed} (A/B/C)`].map(csvCell).join(','));
+  lines.push(['Counter teach-back pass (%)', report.dawaSaathi.teachBackFirstAttemptPct, `n=${report.dawaSaathi.teachBackEligible} (min 10)`].map(csvCell).join(','));
+  lines.push(['Dose reminder ack (%)', report.dawaSaathi.reminderAckPct, `n=${report.dawaSaathi.remindersSentOrAcked} (min 10)`].map(csvCell).join(','));
+  lines.push(['Caregiver escalations', report.dawaSaathi.caregiverEscalations, 'Unacked >=90m doses'].map(csvCell).join(','));
+  lines.push(['IVR lost-envelope recoveries', report.dawaSaathi.ivrMedicationRecoveries, 'Spoken EN/HI/TE medication lookups'].map(csvCell).join(','));
   lines.push('');
   lines.push('Desk Stage,Average Time (sec),Sample Size (n)');
   for (const d of report.deskTimes) {

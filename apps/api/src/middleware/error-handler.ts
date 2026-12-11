@@ -1,5 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import { ZodError } from 'zod';
+import { logger } from '../config/logger.js';
 
 export interface AppError extends Error {
   statusCode?: number;
@@ -11,7 +12,7 @@ export interface AppError extends Error {
  * Global error handler. Formats all errors into the standard
  * { error: { code, message, details } } shape.
  */
-export function errorHandler(err: AppError, _req: Request, res: Response, _next: NextFunction): void {
+export function errorHandler(err: AppError, req: Request, res: Response, _next: NextFunction): void {
   // Zod validation errors
   if (err instanceof ZodError) {
     res.status(400).json({
@@ -54,11 +55,15 @@ export function errorHandler(err: AppError, _req: Request, res: Response, _next:
     : err.message;
 
   if (statusCode === 500) {
-    console.error('Unhandled error:', err);
+    logger.error({
+      requestId: (req as any).requestId,
+      err: { message: err.message, stack: err.stack, code: err.code },
+      path: req.originalUrl?.split('?')[0],
+    }, 'Unhandled API error');
   }
 
   res.status(statusCode).json({
-    error: { code, message, details: err.details },
+    error: { code, message, details: err.details, requestId: (req as any).requestId },
   });
 }
 

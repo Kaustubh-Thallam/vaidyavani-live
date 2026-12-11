@@ -276,7 +276,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     await expect(page.getByText(/\d+ Wispr Flow/).first()).toBeVisible();
   });
 
-  test('7. Clean Reception initial state, Clear form, Returning patient lookup & Mobile 390x844 drawer', async ({ page }) => {
+  test('7. Clean Reception initial state, Clear form, Returning patient lookup & Mobile 390x844 drawer', async ({ page }, testInfo) => {
     await signInAs(page, 'Admin');
     await page.evaluate(() => {
       localStorage.setItem('vv_draft_reception-draft', JSON.stringify({
@@ -317,7 +317,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     // Verify Mobile 390x844 responsive drawer opens and closes
     await page.setViewportSize({ width: 390, height: 844 });
     await page.screenshot({
-      path: 'C:/Users/pydir/.gemini/antigravity/brain/4c9a2b55-76b9-4aff-94f9-04d975645570/scratch/mobile-reception.png',
+      path: testInfo.outputPath('mobile-reception.png'),
     });
     await page.getByRole('button', { name: 'Open navigation menu' }).click();
     const drawerClose = page.getByRole('button', { name: 'Close navigation menu' });
@@ -327,7 +327,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     await page.setViewportSize({ width: 1280, height: 800 });
   });
 
-  test('8. Doctor queue tabs, Order Templates, A4 Print DOM, Pharmacy FEFO & Billing Thermal Receipt DOM', async ({ page }) => {
+  test('8. Doctor queue tabs, Order Templates, A4 Print DOM, Pharmacy FEFO & Billing Thermal Receipt DOM', async ({ page }, testInfo) => {
     await signInAs(page, 'Admin');
 
     // Doctor workspace: Queue tabs, Claim, Order Templates, Prior History & A4 Print DOM
@@ -349,7 +349,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     await page.getByRole('button', { name: 'Light' }).click();
     await page.waitForTimeout(300);
     await page.screenshot({
-      path: 'C:/Users/pydir/.gemini/antigravity/brain/4c9a2b55-76b9-4aff-94f9-04d975645570/scratch/desktop-light-doctor.png',
+      path: testInfo.outputPath('desktop-light-doctor.png'),
     });
 
     // Dark Mode Overview screenshot for visual inspection
@@ -357,7 +357,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     await page.getByRole('button', { name: 'Dark' }).click();
     await page.waitForTimeout(350);
     await page.screenshot({
-      path: 'C:/Users/pydir/.gemini/antigravity/brain/4c9a2b55-76b9-4aff-94f9-04d975645570/scratch/desktop-dark-overview.png',
+      path: testInfo.outputPath('desktop-dark-overview.png'),
     });
     await page.getByRole('button', { name: 'Light' }).click();
 
@@ -379,7 +379,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     }
   });
 
-  test('9. Unauthenticated /display non-PII TV board + Axe WCAG 2.2 AA & Admin SHA-256 Audit Chain Verify', async ({ page, browser }) => {
+  test('9. Unauthenticated /display non-PII TV board + Axe WCAG 2.2 AA & Admin SHA-256 Audit Chain Verify', async ({ page, browser }, testInfo) => {
     // Open a clean unauthenticated context to test /display?token=VV-DEMO-DISPLAY
     const tvContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const tvPage = await tvContext.newPage();
@@ -399,7 +399,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     expect(tvSevere, `Display TV severe a11y violations: ${JSON.stringify(tvSevere, null, 2)}`).toEqual([]);
 
     await tvPage.screenshot({
-      path: 'C:/Users/pydir/.gemini/antigravity/brain/4c9a2b55-76b9-4aff-94f9-04d975645570/scratch/lobby-display.png',
+      path: testInfo.outputPath('lobby-display.png'),
     });
     await tvContext.close();
 
@@ -408,6 +408,593 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     await page.goto('/admin/audit');
     await page.getByRole('button', { name: 'Verify Integrity Chain' }).click();
     await expect(page.getByText(/SHA-256 Chain Intact \(\d+ entries verified\)/i)).toBeVisible({ timeout: 8000 });
+  });
+
+  test('10. Phase 1 V2: Reception fee estimate & reading help, Triage P1-P5 confirm, Pharmacy verify formulary, Insights Live vs Demo toggle', async ({ page }) => {
+    await signInAs(page, 'Admin');
+    await page.goto('/reception');
+
+    // Upfront fee estimate card visible
+    await expect(page.getByText(/Estimated OPD fee today: ₹/i)).toBeVisible({ timeout: 8000 });
+
+    // Fill V2 demographics including readingHelp & caregiver, submit, check OP token & pre-consult Care Card honesty
+    await page.getByLabel(/Full name/i).fill('Sita Devi Phase1');
+    await page.getByRole('spinbutton', { name: /Age/i }).fill('62');
+    await page.getByLabel(/Reading & schedule help/i).selectOption('yes');
+    await page.getByLabel(/Caregiver name/i).fill('Ramu Devi');
+    await page.getByRole('button', { name: 'Register patient' }).click();
+
+    await expect(page.getByText(/Token issued: OP \d+/i)).toBeVisible({ timeout: 8000 });
+    const ccLink = page.getByRole('button', { name: 'Open Care Card' });
+    await expect(ccLink).toBeVisible();
+
+    const [ccTab] = await Promise.all([
+      page.waitForEvent('popup'),
+      ccLink.click(),
+    ]);
+    await ccTab.waitForLoadState('domcontentloaded');
+    await expect(ccTab.getByText(/Pre-consultation status/i)).toBeVisible({ timeout: 8000 });
+    await expect(ccTab.getByText('Attending Doctor')).toHaveCount(0);
+    await ccTab.close();
+
+    // Triage priority P1-P5 confirm with reason
+    await page.context().clearCookies();
+    await signInAs(page, 'Nurse');
+    await page.goto('/triage');
+    await page.getByText('Sita Devi Phase1').first().click();
+    await page.getByLabel(/Systolic/i).fill('138');
+    await page.getByLabel(/Diastolic/i).fill('86');
+    await page.locator('#triage-priority-override').selectOption('P2');
+    await page.getByLabel(/Confirm\/override reason/i).fill('Elderly caregiver-assisted chest tightness');
+    await page.getByRole('button', { name: 'Record vitals and send to doctor' }).click();
+    await expect(page.getByText(/Vitals recorded\. Priority: P2/i)).toBeVisible({ timeout: 8000 });
+
+    // Pharmacist: Unverified rules badge & inline Verify action on /pharmacy
+    await page.context().clearCookies();
+    await signInAs(page, 'Pharmacist');
+    await page.goto('/pharmacy');
+    const firstRxPatient = page.locator('.lg\\:col-span-3 .overflow-y-auto button').first();
+    await firstRxPatient.click();
+    const unverifiedBadge = page.getByText('Unverified rules').first();
+    await expect(unverifiedBadge).toBeVisible({ timeout: 8000 });
+    const verifyBtn = page.getByRole('button', { name: 'Verify', exact: true }).first();
+    if (await verifyBtn.isVisible().catch(() => false)) {
+      await verifyBtn.click();
+      await expect(page.getByText(/Verified formulary rules/i)).toBeVisible({ timeout: 8000 });
+    }
+
+    // Insights Live vs Demo Seed telemetry toggle
+    await page.context().clearCookies();
+    await signInAs(page, 'Admin');
+    await page.goto('/insights');
+    await expect(page.getByRole('button', { name: 'Live clinic only' })).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Include demo seed' }).click();
+    await expect(page.getByText(/Voice & AI extraction benchmarks/i)).toBeVisible({ timeout: 8000 });
+  });
+
+  test('11. Phase 2 Turn Tracker: public /t/:code step-out & rejoin, Chaos Day live update, Call Next, Attendant Marshal & Outbox/IVR Lab + Axe WCAG AA', async ({ page, browser }, testInfo) => {
+    const ptName = `Tracker E2E ${Date.now().toString().slice(-4)}`;
+    await signInAs(page, 'Admin');
+
+    // 1. Register patient with notification consent -> extract Turn Tracker code
+    await page.goto('/reception');
+    await page.getByLabel(/Full name/i).fill(ptName);
+    await page.getByRole('spinbutton', { name: /Age/i }).fill('44');
+    await page.getByLabel(/Phone/i).fill('9876541234');
+    await page.getByLabel(/Opt-in: queue & follow-up SMS\/WhatsApp reminders/i).check();
+    await page.getByLabel(/Chief complaint/i).fill('Persistent cough and fever');
+    await page.getByRole('button', { name: 'Register patient' }).click();
+
+    const trackerBtn = page.getByRole('button', { name: /Turn Tracker \([0-9A-Z]{8}\)/i });
+    await expect(trackerBtn).toBeVisible({ timeout: 8000 });
+    const btnText = await trackerBtn.innerText();
+    const codeMatch = btnText.match(/\(([0-9A-Z]{8})\)/);
+    expect(codeMatch).toBeTruthy();
+    const code = codeMatch![1];
+
+    // Nurse triages patient into Doctor waiting queue so Tracker reflects consultation cabin timing
+    await page.goto('/triage');
+    await page.getByText(ptName).first().click();
+    await page.getByLabel(/Systolic/i).fill('126');
+    await page.getByLabel(/Diastolic/i).fill('82');
+    await page.getByRole('button', { name: 'Record vitals and send to doctor' }).click();
+    await expect(page.getByText(/Vitals recorded/i)).toBeVisible({ timeout: 8000 });
+
+    // 2. Open unauthenticated public mobile Turn Tracker (/t/:code) in 390x844 mobile viewport
+    const mobCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobPage = await mobCtx.newPage();
+    await mobPage.goto(`/t/${code}`);
+    await expect(mobPage.getByText('Live Turn Tracker')).toBeVisible({ timeout: 8000 });
+    await expect(mobPage.getByText(new RegExp(`Code: ${code}`))).toBeVisible();
+    // Ensure zero patient full name leaks onto public tracker URL
+    expect(await mobPage.locator('body').innerText()).not.toContain(ptName);
+
+    // Toggle HI / TE / Large text & open Explainer Modal
+    await mobPage.getByRole('button', { name: 'HI', exact: true }).click();
+    await expect(mobPage.getByText('लाइव नंबर ट्रैकर')).toBeVisible();
+    await mobPage.getByRole('button', { name: 'EN', exact: true }).click();
+    await mobPage.getByRole('button', { name: 'How we decide order' }).click();
+    await expect(mobPage.getByRole('dialog')).toBeVisible();
+    await mobPage.getByRole('button', { name: 'Close' }).click();
+
+    // Step out for 20m -> then I'm back / I'm here
+    await mobPage.getByRole('button', { name: /stepping out for 20 min/i }).click();
+    await expect(mobPage.getByText(/Stepped out mode active/i)).toBeVisible({ timeout: 8000 });
+    await mobPage.getByRole('button', { name: /I'm back \/ I'm here/i }).click();
+    await expect(mobPage.getByText(/Welcome back! You are active/i)).toBeVisible({ timeout: 8000 });
+
+    // Axe WCAG 2.2 AA sweep on mobile public Turn Tracker (Light mode)
+    await mobPage.waitForLoadState('networkidle');
+    const mobAxe = await new AxeBuilder({ page: mobPage }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(mobAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await mobPage.screenshot({ path: testInfo.outputPath('mobile-tracker.png') });
+
+    // 3. Admin triggers Chaos Day -> check live Overview Queue Health & Lobby Display emergency + delay banners
+    await page.goto('/');
+    await expect(page.getByText('Queue Health & Turn Tracker Pulse')).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Chaos Day Demo' }).click();
+    await expect(page.getByText(/Chaos Day injected:/i)).toBeVisible({ timeout: 8000 });
+
+    await mobPage.reload();
+    await expect(mobPage.getByText(/Schedule update:/i)).toBeVisible({ timeout: 8000 });
+    await mobCtx.close();
+
+    // Check Lobby Display TV emergency + 10ft layout + QR
+    await page.goto('/display?token=VV-DEMO-DISPLAY');
+    await expect(page.getByText(/Emergency priority patient being attended/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Track Live on Your Phone/i)).toBeVisible();
+
+    // 4. Doctor Call Next + Attendant Marshal + Admin Outbox/IVR + Axe Sweep (Light + Dark)
+    await page.goto('/doctor');
+    await page.getByRole('button', { name: 'Call next' }).click();
+    await expect(page.getByText(/Called OP \d+ into cabin|No waiting triaged/i)).toBeVisible({ timeout: 8000 });
+
+    await page.goto('/attendant');
+    await expect(page.getByRole('heading', { name: 'Floor Queue Marshal' })).toBeVisible({ timeout: 8000 });
+    await page.waitForLoadState('networkidle');
+    const attAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(attAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    await page.goto('/admin/outbox');
+    await expect(page.getByRole('heading', { name: 'Notification Outbox & IVR Lab' })).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Send Dry-Run Message' }).click();
+    await expect(page.getByText(/Dry-run WHATSAPP payload logged/i)).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Simulate Missed Call Readout' }).click();
+    await expect(page.getByText(/MATCHED TOKEN|NO MATCH/i)).toBeVisible({ timeout: 8000 });
+
+    // Verify Dark Mode WCAG 2.2 AA contrast on Outbox page
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(300);
+    const outboxDarkAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(outboxDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+  });
+
+  test('12. Phase 3 Dawa Saathi: Fractional/Food Rx -> Receive Stock Batch -> Pack Plan & Kit C Teach-Back -> Slot Print -> Public /m/:code Unlock, Pill Finder, Dose Ack & Axe Light/Dark', async ({ page, browser }, testInfo) => {
+    const ptName = `Dawa Elder ${Date.now().toString().slice(-4)}`;
+    const fontResponses: Array<{ url: string; status: number }> = [];
+    page.on('response', (res) => {
+      if (res.url().includes('/fonts/') && res.url().endsWith('.woff2')) {
+        fontResponses.push({ url: res.url(), status: res.status() });
+      }
+    });
+
+    // 1. Register elder Kit C patient with phone ending in 7889 + birthYear 1958 + readingHelp yes
+    await signInAs(page, 'Admin');
+    await page.goto('/reception');
+    await page.getByLabel(/Full name/i).fill(ptName);
+    await page.getByRole('spinbutton', { name: /Age/i }).fill('68');
+    await page.getByLabel(/Birth year/i).fill('1958');
+    await page.getByLabel(/Phone/i).fill('+919848077889');
+    await page.getByLabel(/Reading & schedule help/i).selectOption('yes');
+    await page.getByLabel(/Chief complaint/i).fill('Diabetes review and joint pain');
+    await page.getByRole('button', { name: 'Register patient' }).click();
+
+    const hubBtn = page.getByRole('button', { name: /Medicine Hub \([0-9A-Z]{8}\)/i });
+    await expect(hubBtn).toBeVisible({ timeout: 8000 });
+    const medCodeMatch = (await hubBtn.innerText()).match(/\(([0-9A-Z]{8})\)/);
+    expect(medCodeMatch).toBeTruthy();
+    const medCode = medCodeMatch![1];
+
+    // 2. Nurse triage
+    await page.goto('/triage');
+    await page.getByRole('button', { name: new RegExp(ptName) }).click();
+    await page.getByLabel(/Systolic/i).fill('134');
+    await page.getByLabel(/Diastolic/i).fill('84');
+    await page.getByRole('button', { name: 'Record vitals and send to doctor' }).click();
+    await expect(page.getByText(/Vitals recorded/i)).toBeVisible({ timeout: 8000 });
+
+    // 3. Doctor prescribes half-tablet Paracetamol 500mg (0.5 after food) + Glimepiride 1mg (1 before food)
+    await page.goto('/doctor');
+    await page.getByRole('button', { name: new RegExp(ptName) }).click();
+    await page.getByLabel('Diagnosis').fill('Type 2 DM + knee pain');
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByLabel('Medication drug').first().selectOption('PARA500');
+    await page.getByLabel('Dose mg').first().fill('250');
+    await page.getByLabel('Quantity per dose').first().fill('0.5');
+    await page.getByLabel('Food timing').first().selectOption('after_food');
+
+    await page.getByRole('button', { name: 'Add' }).click();
+    await page.getByLabel('Medication drug').nth(1).selectOption('GLIM1');
+    await page.getByLabel('Dose mg').nth(1).fill('1');
+    await page.getByLabel('Frequency').nth(1).selectOption('OD');
+    await page.getByLabel('Food timing').nth(1).selectOption('before_food');
+
+    await page.getByRole('button', { name: 'Save draft' }).click();
+    await expect(page.getByText('Consultation saved.')).toBeVisible({ timeout: 8000 });
+    await page.getByRole('button', { name: 'Approve and send to pharmacy' }).click();
+    await expect(page.getByText(/Consultation approved/i)).toBeVisible({ timeout: 8000 });
+
+    // 4. Pharmacy: Receive batch (appearance), check Kit C + Pack Plan, Pass Teach-Back, Print Slot Bags & Dispense
+    await page.goto('/pharmacy');
+    await page.getByRole('button', { name: 'Receive batch' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    await page.getByLabel('Batch number').fill(`E2E-LOT-${Date.now().toString().slice(-4)}`);
+    await page.getByLabel('Colour').selectOption('green');
+    await page.getByRole('button', { name: /Save batch & update stock/i }).click();
+    await expect(page.getByText(/Received 50 units/i)).toBeVisible({ timeout: 8000 });
+
+    await page.getByRole('button', { name: new RegExp(ptName) }).click();
+    await expect(page.getByText(/Kit C · Score/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('heading', { name: 'Slot-Bag Pack Plan' })).toBeVisible({ timeout: 8000 });
+
+    // Verify any unverified prescribed drug before printing slot bags
+    while (await page.getByRole('button', { name: 'Verify', exact: true }).first().isVisible().catch(() => false)) {
+      await page.getByRole('button', { name: 'Verify', exact: true }).first().click();
+      await page.waitForTimeout(250);
+    }
+
+    // Axe WCAG 2.2 AA sweep on /pharmacy in Light & Dark mode
+    await page.waitForLoadState('networkidle');
+    const pharmLightAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(pharmLightAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(250);
+    const pharmDarkAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(pharmDarkAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    // Stub window.print so Print Slot Bags DOM mounts without blocking dialog
+    await page.evaluate(() => { window.print = () => {}; });
+    await page.getByRole('button', { name: 'Print Slot Bags' }).click();
+    await expect(page.locator('[data-testid="slot-bag-print-view"]')).toBeAttached({ timeout: 8000 });
+
+    // Check Packed slot & complete mandatory Kit C Counter Teach-Back
+    await page.getByRole('checkbox', { name: /Packed/i }).first().check();
+    await page.getByRole('button', { name: 'Teach-Back Passed (Voice)' }).click();
+    await expect(page.getByText(/Counter teach-back recorded/i)).toBeVisible({ timeout: 8000 });
+
+    await page.getByRole('button', { name: 'Dispense and send to billing' }).click();
+    await expect(page.getByText(/Dispensed successfully/i)).toBeVisible({ timeout: 8000 });
+
+    // 5. Insights shows Dawa Saathi KPIs cleanly + WCAG AA check
+    await page.goto('/insights');
+    await expect(page.getByText('Dawa Saathi Medication Kits & Follow-Through')).toBeVisible({ timeout: 8000 });
+    const insAxe = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(insAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    // 6. Unauthenticated mobile /m/:code -> Zero PII -> Wrong PIN -> Unlock -> Pill Finder -> Dose Ack -> Axe
+    const mobCtx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    const mobPage = await mobCtx.newPage();
+    await mobPage.goto(`/m/${medCode}`);
+    await expect(mobPage.getByText(/Unlock Your Personal Medicine Plan/i)).toBeVisible({ timeout: 8000 });
+    expect(await mobPage.locator('body').innerText()).not.toContain(ptName);
+
+    // Wrong PIN rejected
+    await mobPage.getByLabel('4-digit PIN').fill('0000');
+    await mobPage.getByRole('button', { name: 'Unlock Medicine Schedule' }).click();
+    await expect(mobPage.getByRole('alert')).toContainText(/Incorrect 4-digit PIN/i);
+
+    // Unlock with phone last 4 digits (7889)
+    await mobPage.getByLabel('4-digit PIN').fill('7889');
+    await mobPage.getByRole('button', { name: 'Unlock Medicine Schedule' }).click();
+    await expect(mobPage.getByText(ptName)).toBeVisible({ timeout: 8000 });
+
+    // Acknowledge morning dose
+    await mobPage.getByRole('button', { name: 'Mark taken' }).first().click();
+    await expect(mobPage.getByText('Taken (patient)')).toBeVisible({ timeout: 8000 });
+
+    // Test Pill Finder: match round white Paracetamol vs unknown brown square refusal
+    await mobPage.getByRole('button', { name: 'Pill Finder' }).click();
+    await mobPage.getByRole('button', { name: 'round', exact: true }).click();
+    await mobPage.getByRole('button', { name: 'white', exact: true }).click();
+    await mobPage.getByRole('button', { name: 'Check against my active prescription' }).click();
+    await expect(mobPage.getByText(/Matched in your prescription: Paracetamol 500mg/i)).toBeVisible({ timeout: 8000 });
+
+    await mobPage.getByRole('button', { name: 'square', exact: true }).click();
+    await mobPage.getByRole('button', { name: 'brown', exact: true }).click();
+    await mobPage.getByRole('button', { name: 'Check against my active prescription' }).click();
+    await expect(mobPage.getByText('Not in your prescription — Do NOT take')).toBeVisible({ timeout: 8000 });
+
+    await mobPage.waitForLoadState('networkidle');
+    const hubAxe = await new AxeBuilder({ page: mobPage }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(hubAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await mobPage.screenshot({ path: testInfo.outputPath('mobile-medicine-hub.png') });
+    await mobCtx.close();
+
+    // Check offline Noto fonts loaded cleanly with 200 status (zero broken external font requests)
+    expect(fontResponses.every((f) => f.status === 200 || f.status === 304)).toBe(true);
+  });
+
+  test('13. Phase 4 motion kit, 3D lobby fallback, 4-page BookFlip, reduced-motion, 404 physics jar & Light/Dark WCAG AA', async ({ page, browser }) => {
+    test.setTimeout(120_000);
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Non-admin role cannot access /dev/motion gallery (403 Access denied)
+    await signInAs(page, 'Receptionist');
+    await page.goto('/dev/motion');
+    await expect(page.getByText('403')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText('Access denied')).toBeVisible();
+
+    // 2. Reception desk renders LobbyScene cleanly and NEVER blocks intake form entry
+    await page.goto('/reception');
+    const lobbySection = page.locator('[aria-label="Live clinic lobby stream"]');
+    await expect(lobbySection).toBeVisible({ timeout: 10_000 });
+    const initialRenderer = await lobbySection.getAttribute('data-lobby-renderer');
+    expect(['webgl-three', 'stage-parallax', 'fallback-25d']).toContain(initialRenderer);
+
+    // Registration inputs must work immediately without waiting for any intro curtain
+    await page.getByLabel(/Full name/i).fill('Motion Test Patient');
+    await expect(page.getByLabel(/Full name/i)).toHaveValue('Motion Test Patient');
+
+    // Collapse / Expand lobby control + persistent Calm mode toggle on Reception
+    await page.getByRole('button', { name: 'Collapse' }).click();
+    await expect(lobbySection).toHaveAttribute('data-lobby-renderer', 'collapsed');
+    await page.getByRole('button', { name: 'Show lobby' }).click();
+    await expect(lobbySection).not.toHaveAttribute('data-lobby-renderer', 'collapsed');
+
+    await lobbySection.getByRole('button', { name: /^Calm mode$/i }).click();
+    await expect(lobbySection).toHaveAttribute('data-lobby-renderer', 'fallback-25d');
+    await page.reload();
+    await expect(page.locator('[aria-label="Live clinic lobby stream"]')).toHaveAttribute('data-lobby-renderer', 'fallback-25d');
+    await page.locator('[aria-label="Live clinic lobby stream"]').getByRole('button', { name: /Calm mode: ON/i }).click();
+
+    // Light + Dark Axe WCAG 2.2 AA check on /reception with LobbyScene
+    await page.waitForLoadState('networkidle');
+    let axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    // 3. Sign out Receptionist, sign in as Admin and exercise /dev/motion gallery + Light/Dark Axe
+    await page.getByRole('button', { name: 'Sign out' }).click();
+    await signInAs(page, 'Admin');
+    await page.goto('/dev/motion');
+    await expect(page.getByText('Motion Lab (/dev/motion)')).toBeVisible({ timeout: 8000 });
+
+    await page.getByRole('button', { name: /Replay Silk Sweep/i }).click();
+    await page.getByLabel('Pour fill percentage').fill('80');
+    await page.getByRole('button', { name: /Trigger Block Shatter/i }).click();
+
+    const galleryBook = page.locator('[data-book-mode]').first();
+    await expect(galleryBook).toHaveAttribute('data-book-mode', 'flip');
+    await page.getByRole('button', { name: 'Next page' }).first().click();
+    await expect(page.getByText(/Page 2 of 4/i)).toBeVisible();
+    await page.getByRole('button', { name: 'Scroll all pages' }).first().click();
+    await expect(galleryBook).toHaveAttribute('data-book-mode', 'vertical');
+    await page.getByRole('button', { name: 'Flip book view' }).first().click();
+    await expect(galleryBook).toHaveAttribute('data-book-mode', 'flip');
+
+    await page.waitForLoadState('networkidle');
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    // 4. Desktop Care Card & Medicine Hub 4-page BookFlip verification
+    const ptName = `Flipbook Care ${Date.now().toString().slice(-4)}`;
+    await page.goto('/reception');
+    await page.getByLabel(/Full name/i).fill(ptName);
+    await page.getByRole('spinbutton', { name: /Age/i }).fill('52');
+    await page.getByLabel(/Phone/i).fill('+919848055123');
+    await page.getByLabel(/Chief complaint/i).fill('Cough and mild fever');
+    await page.getByRole('button', { name: 'Register patient' }).click();
+    await expect(page.getByText(/Token issued:/i)).toBeVisible({ timeout: 8000 });
+
+    const cardLinkPromise = page.waitForEvent('popup');
+    await page.getByRole('button', { name: 'Open Care Card' }).click();
+    const careCardPage = await cardLinkPromise;
+    await careCardPage.waitForLoadState('domcontentloaded');
+    await expect(careCardPage.getByText(ptName)).toBeVisible({ timeout: 8000 });
+    const careBook = careCardPage.locator('[data-book-mode]');
+    await expect(careBook).toHaveAttribute('data-book-mode', 'flip');
+    await careCardPage.getByRole('button', { name: 'Next page' }).click();
+    await expect(careCardPage.getByText(/Page 2 of 4/i)).toBeVisible();
+    await careCardPage.waitForTimeout(450);
+    await careCardPage.waitForLoadState('networkidle');
+    const careAxe = await new AxeBuilder({ page: careCardPage }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(careAxe.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await careCardPage.close();
+
+    const medBtnText = await page.getByRole('button', { name: /Medicine Hub \([0-9A-Z]{8}\)/i }).innerText();
+    const medCode = medBtnText.match(/\(([0-9A-Z]{8})\)/)![1];
+
+    // Check desktop 4-page BookFlip on Medicine Hub (/m/:code)
+    await page.goto(`/m/${medCode}`);
+    await page.getByLabel('4-digit PIN').fill('5123');
+    await page.getByRole('button', { name: 'Unlock Medicine Schedule' }).click();
+    await expect(page.getByText(ptName)).toBeVisible({ timeout: 8000 });
+    const hubBook = page.locator('[data-book-mode]');
+    await expect(hubBook).toHaveAttribute('data-book-mode', 'flip');
+    await page.getByRole('tab', { name: /Pill Finder/i }).click();
+    await expect(page.getByText(/Which tablet is this/i)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    // 5. 404 NotFoundPage physics pill jar + Axe
+    await page.goto('/nonexistent-route-404');
+    await expect(page.locator('[data-motion-pilljar]')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByRole('button', { name: 'Go to overview' })).toBeVisible();
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    // 6. OS prefers-reduced-motion: reduce forces 2.5D lobby, vertical BookFlip, and static SVG pill jar
+    const reducedCtx = await browser.newContext({ reducedMotion: 'reduce' });
+    const reducedPage = await reducedCtx.newPage();
+    await signInAs(reducedPage, 'Admin');
+    await reducedPage.goto('/dev/motion');
+    await expect(reducedPage.locator('[aria-label="Live clinic lobby stream"]')).toHaveAttribute('data-lobby-renderer', 'fallback-25d');
+    await expect(reducedPage.locator('[data-book-mode]').first()).toHaveAttribute('data-book-mode', 'vertical');
+    await expect(reducedPage.locator('[data-motion-pilljar]')).toHaveAttribute('data-motion-pilljar', 'static-svg');
+    await reducedCtx.close();
+
+    expect(pageErrors).toEqual([]);
+    // Filter out expected Chromium network resource logs for unauthenticated /auth/me & intentional 403 RBAC checks
+    const unexpectedErrors = consoleErrors.filter((e) => !e.includes('403') && !e.includes('401'));
+    expect(unexpectedErrors).toEqual([]);
+  });
+
+  test('14. Phase 5 hardening UI: feature flags, observability metrics, health probe, encrypted search & Light/Dark WCAG AA', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    const healthRes = await page.request.get('/api/v1/health');
+    expect(healthRes.ok()).toBe(true);
+    expect(healthRes.headers()['x-request-id']).toBeTruthy();
+    const healthJson = await healthRes.json();
+    expect(healthJson.encryption?.enabled).toBe(true);
+    expect(['replica_transaction', 'optimistic_fallback']).toContain(healthJson.transactionMode);
+    expect(['redis', 'in-memory']).toContain(healthJson.socketAdapter);
+
+    await signInAs(page, 'Admin');
+
+    // Verify Admin Settings feature flags & hardening status card
+    await page.goto('/admin/settings');
+    await expect(page.getByText('Hardening, Scale & Encryption Status')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/AES-256-GCM/i)).toBeVisible();
+
+    const lobbyFlag = page.getByLabel('3D Reception Lobby View');
+    await expect(lobbyFlag).toBeChecked();
+    await lobbyFlag.uncheck();
+    await page.getByRole('button', { name: /Save settings/i }).click();
+    await expect(page.getByText(/Hospital settings & tariff schedule saved/i)).toBeVisible({ timeout: 8000 });
+    await page.reload();
+    await expect(page.getByLabel('3D Reception Lobby View')).not.toBeChecked();
+    await page.getByLabel('3D Reception Lobby View').check();
+    await page.getByRole('button', { name: /Save settings/i }).click();
+    await expect(page.getByText(/Hospital settings & tariff schedule saved/i)).toBeVisible({ timeout: 8000 });
+
+    await page.waitForLoadState('networkidle');
+    let axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    // Verify Insights observability & priority-gaming security monitor card
+    await page.goto('/insights');
+    await expect(page.getByText('System Observability & Priority-Gaming Monitor')).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Security Alert\(s\)/i)).toBeVisible();
+
+    await page.waitForLoadState('networkidle');
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors.filter((e) => !e.includes('403') && !e.includes('401'))).toEqual([]);
+  });
+
+  test('15. Phase 6 product & business layer: /known-limits, <30m Onboarding Wizard CSV import, Branch Filter, Impact Economics & Measured ROI + WCAG AA', async ({ page }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Public Known Limits accessible from /login without auth + Light/Dark WCAG AA
+    await page.goto('/login');
+    await page.getByRole('link', { name: /Known Limits/i }).click();
+    await page.waitForURL('**/known-limits');
+    await expect(page.getByText(/VaidyaVani · Known Limits/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Zero certification claim statement/i)).toBeVisible();
+    await page.waitForLoadState('networkidle');
+    let axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark theme' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light theme' }).click();
+
+    // 2. Non-admin RBAC guard blocks /admin/onboarding
+    await signInAs(page, 'Doctor');
+    await page.goto('/admin/onboarding');
+    await expect(page.getByText(/access restricted|403|forbidden/i)).toBeVisible({ timeout: 6000 });
+
+    // 3. Admin completes Onboarding Wizard steps including Formulary CSV import + Light/Dark WCAG AA
+    await page.context().clearCookies();
+    await signInAs(page, 'Admin');
+    await page.goto('/admin/onboarding');
+    await expect(page.getByText(/Clinic Onboarding Wizard/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Target < 30m/i)).toBeVisible();
+
+    await page.getByRole('tab', { name: /5\. Formulary CSV/i }).click();
+    await page.getByRole('button', { name: /Import Formulary CSV/i }).click();
+    await expect(page.getByText(/Processed: 3 imported/i)).toBeVisible({ timeout: 8000 });
+
+    await page.getByRole('tab', { name: /6\. Lobby TV/i }).click();
+    await page.getByRole('button', { name: /Complete Clinic Onboarding/i }).click();
+    await expect(page.getByText(/Completed/i).first()).toBeVisible({ timeout: 8000 });
+
+    await page.waitForLoadState('networkidle');
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    // 4. Multi-branch filter + Impact Economics on /insights (with Include demo seed)
+    await page.goto('/insights');
+    await page.getByRole('button', { name: 'Include demo seed' }).click();
+    await expect(page.getByText(/Impact Economics · Turn Recovery & Notification Unit Cost/i)).toBeVisible({ timeout: 8000 });
+    const branchSel = page.getByLabel('Filter insights by branch');
+    await branchSel.selectOption('EAST');
+    await expect(branchSel).toHaveValue('EAST');
+    await branchSel.selectOption('');
+
+    // 5. Measured-ROI Calculator & Branch filter on /pilot-report + Light/Dark WCAG AA
+    await page.goto('/pilot-report');
+    await page.getByRole('button', { name: 'Include demo seed' }).click();
+    await expect(page.getByText(/Measured-ROI & Clinic Unit-Economics Calculator/i)).toBeVisible({ timeout: 8000 });
+    await expect(page.getByText(/Net Monthly Value \(Est\.\)/i)).toBeVisible({ timeout: 8000 });
+
+    await page.waitForLoadState('networkidle');
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Dark' }).click();
+    await page.waitForTimeout(200);
+    axeRes = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeRes.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+    await page.getByRole('button', { name: 'Light' }).click();
+
+    expect(pageErrors).toEqual([]);
+    expect(consoleErrors.filter((e) => !e.includes('403') && !e.includes('401'))).toEqual([]);
   });
 });
 

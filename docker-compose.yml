@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   mongo:
     image: mongo:7
@@ -27,12 +25,14 @@ services:
       PORT: 4000
       MONGODB_URI: mongodb://mongo:27017/vaidyavani
       CLIENT_ORIGIN: http://localhost:4000
+      ALLOW_DEMO_SECRETS: "true"
       JWT_ACCESS_SECRET: change-me-access-secret-min-32-chars
       JWT_REFRESH_SECRET: change-me-refresh-secret-min-32-chars
       CSRF_SECRET: change-me-csrf-secret-min-32-chars
       EXTRACTION_PROVIDER: rule
       SPEECH_PROVIDER: browser
       AUTO_SEED_DEMO: "true"
+      CLINIC_EDGE_MODE: "false"
     depends_on:
       mongo:
         condition: service_healthy

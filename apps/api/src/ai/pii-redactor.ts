@@ -48,7 +48,7 @@ export function redactPII(transcript: string, patientName?: string): { redacted:
   // Redact patient name if provided (Unicode-safe for English, Devanagari, Telugu)
   if (patientName && patientName.length >= 2) {
     const escaped = patientName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const isAscii = /^[\x00-\x7F]+$/.test(patientName);
+    const isAscii = Array.from(patientName).every((ch) => ch.charCodeAt(0) <= 127);
     const nameRegex = isAscii
       ? new RegExp(`\\b${escaped}\\b`, 'gi')
       : new RegExp(`(?<=^|[\\s,;:.!?।|])${escaped}(?=$|[\\s,;:.!?।|])`, 'gi');

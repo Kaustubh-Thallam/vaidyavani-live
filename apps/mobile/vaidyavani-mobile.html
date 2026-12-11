@@ -1,0 +1,857 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0B4F44" />
+  <title>VaidyaVani Mobile · OPD Care &amp; Quick Scan</title>
+  <style>
+    :root {
+      --bg: #FFFCE8;
+      --surface: #FFFFFF;
+      --surface-soft: #F6F3DB;
+      --ink: #17201D;
+      --muted: #5C6B66;
+      --primary: #0B4F44;
+      --primary-ink: #FFFFFF;
+      --accent: #5FD4C0;
+      --border: rgba(23, 32, 29, 0.12);
+      --ok: #0F8A5F;
+      --warn: #C47A00;
+      --bad: #C93B3B;
+      --shadow: 0 8px 24px rgba(11, 79, 68, 0.08);
+    }
+    html.dark {
+      --bg: #0F1A17;
+      --surface: #172521;
+      --surface-soft: #1E312C;
+      --ink: #ECF5F1;
+      --muted: #98B0A8;
+      --primary: #5FD4C0;
+      --primary-ink: #0F1A17;
+      --accent: #5FD4C0;
+      --border: rgba(236, 245, 241, 0.14);
+      --ok: #34D399;
+      --warn: #FBBF24;
+      --bad: #FB7185;
+      --shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      padding-bottom: 84px;
+      line-height: 1.45;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.04);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .logo {
+      width: 34px; height: 34px; border-radius: 10px;
+      background: var(--primary); color: var(--primary-ink);
+      font-weight: 800; display: grid; place-items: center; font-size: 16px;
+    }
+    .brand h1 { margin: 0; font-size: 16px; font-weight: 800; color: var(--primary); }
+    .brand p { margin: 0; font-size: 11px; color: var(--muted); }
+    .hdr-actions { display: flex; gap: 6px; align-items: center; }
+    .icon-btn {
+      min-height: 36px; min-width: 36px; padding: 0 10px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-soft); color: var(--ink);
+      font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    main { max-width: 540px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 15px;
+      margin-bottom: 12px;
+      box-shadow: var(--shadow);
+    }
+    .card h2 { margin: 0 0 8px; font-size: 16px; font-weight: 800; color: var(--primary); }
+    .muted { color: var(--muted); font-size: 12px; }
+    label { display: block; font-size: 12px; font-weight: 700; margin-bottom: 4px; color: var(--muted); }
+    input, select, textarea {
+      width: 100%; min-height: 44px; padding: 10px 12px;
+      border-radius: 12px; border: 1px solid var(--border);
+      background: var(--bg); color: var(--ink); font-size: 14px;
+      margin-bottom: 10px;
+    }
+    textarea { min-height: 68px; font-family: inherit; resize: vertical; }
+    .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .btn {
+      width: 100%; min-height: 46px; padding: 11px 14px;
+      border-radius: 13px; border: none; font-size: 14px; font-weight: 800;
+      background: var(--primary); color: var(--primary-ink); cursor: pointer;
+    }
+    .btn:disabled { opacity: 0.55; }
+    .btn-sec {
+      background: var(--surface-soft); color: var(--ink);
+      border: 1px solid var(--border);
+    }
+    .btn-sm { width: auto; min-height: 36px; padding: 6px 12px; font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .chip {
+      padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface-soft); border: 1px solid var(--border);
+      color: var(--ink); cursor: pointer;
+    }
+    .chip.active { background: var(--primary); color: var(--primary-ink); border-color: var(--primary); }
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 8px;
+      border-radius: 999px; font-size: 11px; font-weight: 700;
+    }
+    .b-ok { background: rgba(15, 138, 95, 0.16); color: var(--ok); }
+    .b-warn { background: rgba(196, 122, 0, 0.16); color: var(--warn); }
+    .b-bad { background: rgba(201, 59, 59, 0.16); color: var(--bad); }
+    .hidden { display: none !important; }
+    .status-banner {
+      padding: 10px 12px; border-radius: 12px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: var(--surface-soft); margin-bottom: 10px;
+    }
+    .chat-box {
+      max-height: 240px; overflow-y: auto; padding: 8px; border-radius: 12px;
+      background: var(--bg); border: 1px solid var(--border); margin-bottom: 10px;
+    }
+    .bubble {
+      padding: 8px 11px; border-radius: 12px; font-size: 13px; margin-bottom: 7px; max-width: 88%;
+    }
+    .bubble.agent { background: var(--surface); border: 1px solid var(--border); }
+    .bubble.caller { background: var(--primary); color: var(--primary-ink); margin-left: auto; }
+    .wa-thread { background: #EFEAE2; border-radius: 12px; padding: 10px; }
+    html.dark .wa-thread { background: #0B141A; }
+    .wa-msg {
+      background: var(--surface); border-radius: 10px; padding: 9px 11px;
+      margin-bottom: 8px; font-size: 12px; border: 1px solid var(--border);
+    }
+    .pass-box {
+      background: #FFFFFF; color: #17201D; border-radius: 14px;
+      padding: 14px; text-align: center; border: 2px solid #0B4F44; margin-top: 10px;
+    }
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr);
+      height: 66px;
+    }
+    nav.bottom-nav button {
+      background: none; border: none; color: var(--muted);
+      font-size: 11px; font-weight: 700; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    }
+    nav.bottom-nav button.active { color: var(--primary); }
+    nav.bottom-nav span.ico { font-size: 18px; line-height: 1; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo">V</div>
+      <div>
+        <h1 id="clinicTitle">VaidyaVani Mobile</h1>
+        <p id="connStatus">Server: http://localhost:4000</p>
+      </div>
+    </div>
+    <div class="hdr-actions">
+      <button class="icon-btn" id="themeBtn" type="button" title="Toggle Light/Dark">🌓</button>
+      <button class="icon-btn" id="cfgBtn" type="button">⚙ API</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- Backend Server URL Configuration Panel (Initially http://localhost:4000) -->
+    <section id="cfgPanel" class="card hidden">
+      <h2>Backend API Connection</h2>
+      <p class="muted" style="margin-bottom:8px;">Default points to local server. For Android Emulator use <code>http://10.0.2.2:4000</code>, or your PC LAN IP for real phones.</p>
+      <label for="apiUrlInput">Backend URL</label>
+      <input id="apiUrlInput" type="url" value="http://localhost:4000" />
+      <div class="chips">
+        <button class="chip" type="button" onclick="setApiPreset('http://localhost:4000')">localhost:4000</button>
+        <button class="chip" type="button" onclick="setApiPreset('http://10.0.2.2:4000')">Emulator 10.0.2.2</button>
+        <button class="chip" type="button" onclick="setApiPreset(window.location.protocol.startsWith('http') ? window.location.origin : 'http://localhost:4000')">Current Host</button>
+      </div>
+      <div class="row2">
+        <button class="btn btn-sec" type="button" onclick="pingServer()">Test Connection</button>
+        <button class="btn" type="button" onclick="saveServerUrl()">Save URL</button>
+      </div>
+      <div id="pingResult" class="muted" style="margin-top:8px;"></div>
+    </section>
+
+    <!-- TAB 1: QR OP BOOKING -->
+    <section id="tab-book" class="tab-page">
+      <div class="card">
+        <h2>QR Express OP Appointment</h2>
+        <div class="chips" id="langChips">
+          <button class="chip active" type="button" data-lang="en">English</button>
+          <button class="chip" type="button" data-lang="hi">हिन्दी</button>
+          <button class="chip" type="button" data-lang="te">తెలుగు</button>
+        </div>
+
+        <form id="bookForm">
+          <label for="bName">Patient Name *</label>
+          <input id="bName" required placeholder="Full name" />
+
+          <div class="row2">
+            <div>
+              <label for="bPhone">Mobile Number *</label>
+              <input id="bPhone" type="tel" required placeholder="10-digit mobile" />
+            </div>
+            <div>
+              <label for="bAge">Age (Yrs) *</label>
+              <input id="bAge" type="number" min="0" max="120" value="32" required />
+            </div>
+          </div>
+
+          <div class="row2">
+            <div>
+              <label for="bSex">Gender</label>
+              <select id="bSex">
+                <option value="male">Male</option>
+                <option value="female">Female</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div>
+              <label for="bHelp">Picture &amp; Audio Guide</label>
+              <select id="bHelp">
+                <option value="no">Standard Card</option>
+                <option value="yes">Needs Reading Help</option>
+              </select>
+            </div>
+          </div>
+
+          <label>Quick Symptoms</label>
+          <div class="chips">
+            <button class="chip" type="button" onclick="setComplaint('High fever and cold since 2 days')">🌡 Fever</button>
+            <button class="chip" type="button" onclick="setComplaint('Child fever and cough')">👶 Child</button>
+            <button class="chip" type="button" onclick="setComplaint('Sore throat and ear pain')">👂 ENT</button>
+            <button class="chip" type="button" onclick="setComplaint('Chest pain and blood pressure checkup')">❤ Heart</button>
+            <button class="chip" type="button" onclick="setComplaint('Joint and knee pain')">🦴 Ortho</button>
+          </div>
+          <textarea id="bComplaint" required placeholder="Describe symptoms..."></textarea>
+
+          <div id="recBanner" class="status-banner hidden"></div>
+
+          <label for="bDoctor">Doctor Selection</label>
+          <select id="bDoctor">
+            <option value="">Auto-Recommend Fastest Specialist</option>
+          </select>
+
+          <button class="btn" id="bookSubmitBtn" type="submit">Book OP &amp; Send WhatsApp OTP</button>
+        </form>
+
+        <div id="bookError" class="status-banner hidden" style="color:var(--bad);margin-top:10px;"></div>
+        <div id="bookPassArea" class="hidden"></div>
+      </div>
+    </section>
+
+    <!-- TAB 2: VOICE CALLING AGENT -->
+    <section id="tab-voice" class="tab-page hidden">
+      <div class="card">
+        <h2>Voice Calling OP Agent</h2>
+        <p class="muted" style="margin-bottom:8px;">Speak naturally or tap a sample caller phrase in EN / HI / TE.</p>
+        <div class="chat-box" id="voiceChat">
+          <div class="bubble agent">Namaste! Tell me your Name, Mobile Number, Age &amp; Symptoms to book your OP token.</div>
+        </div>
+        <div class="chips">
+          <button class="chip" type="button" onclick="sendVoiceTurn('My name is Ramesh Nair, phone 9876543210, age 46, fever and cough since 2 days, yes confirm')">Sample EN Booking</button>
+          <button class="chip" type="button" onclick="sendVoiceTurn('मेरा नाम आरव वर्मा, उम्र 6 साल, फोन 9876501234, बच्चे को बुखार है, हाँ सहमति है')">Sample HI</button>
+          <button class="chip" type="button" onclick="sendVoiceTurn('నా పేరు లక్ష్మీ, ఫోన్ 9876543210, వయస్సు 45, జ్వరం మరియు దగ్గు ఉంది, అవును బుక్ చేయండి')">Sample TE</button>
+        </div>
+        <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+          <button class="btn btn-sm" id="liveCallBtn" type="button" onclick="toggleLiveCall()">📞 Start Live Call</button>
+          <button class="btn btn-sec btn-sm" id="micBtn" type="button" onclick="toggleMic()">🎤 Speak</button>
+          <input id="voiceInput" style="margin:0;flex:1;min-width:140px;" placeholder="Type or speak caller reply..." />
+          <button class="btn btn-sm" type="button" onclick="sendVoiceTurn()">Send</button>
+        </div>
+        <div id="voicePassArea" class="hidden"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: LIVE TURN & WHATSAPP TRACKER -->
+    <section id="tab-track" class="tab-page hidden">
+      <div class="card">
+        <h2>Booking Pass, Live Turn &amp; WhatsApp</h2>
+        <label for="trackInput">Booking Code or Tracker Code</label>
+        <div style="display:flex;gap:8px;">
+          <input id="trackInput" style="margin:0;flex:1;font-family:monospace;" placeholder="e.g. QRBK2026 or T..." />
+          <button class="btn btn-sm" type="button" onclick="lookupTrack()">Check</button>
+        </div>
+        <div id="trackOutput" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: MEDICINE HUB (PICTURE CARDS + VOICE GUIDE) -->
+    <section id="tab-meds" class="tab-page hidden">
+      <div class="card">
+        <h2>Audio &amp; Picture Medicine Guide</h2>
+        <label for="medCode">Medicine Hub Code</label>
+        <input id="medCode" placeholder="8-char code (from WhatsApp link)" style="font-family:monospace;" />
+        <label for="medPin">4-Digit Year of Birth PIN</label>
+        <input id="medPin" type="number" placeholder="e.g. 1988" style="font-family:monospace;" />
+        <button class="btn" type="button" onclick="unlockMeds()">Unlock Visual Medicine Card</button>
+        <div id="medOutput" style="margin-top:12px;"></div>
+      </div>
+    </section>
+
+    <!-- TAB 5: STAFF QUICK SCAN & DOCTOR AVAILABILITY -->
+    <section id="tab-staff" class="tab-page hidden">
+      <div class="card" id="staffLoginCard">
+        <h2>Staff Quick Mode (Reception / Doctor)</h2>
+        <p class="muted" style="margin-bottom:8px;">Uses stateless Bearer JWT so Android APK WebView works cleanly without cookie issues.</p>
+        <label for="sEmail">Staff Email</label>
+        <input id="sEmail" value="reception@vaidyavani.org" />
+        <label for="sPass">Password</label>
+        <input id="sPass" type="password" value="Demo@1234" />
+        <button class="btn" type="button" onclick="staffLogin()">Sign In</button>
+        <div id="staffLoginErr" class="muted" style="color:var(--bad);margin-top:6px;"></div>
+      </div>
+
+      <div class="card hidden" id="staffDeskCard">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <h2 style="margin:0;" id="staffNameLbl">Staff Desk</h2>
+          <button class="icon-btn" type="button" onclick="staffLogout()">Sign Out</button>
+        </div>
+
+        <div id="doctorControls" class="hidden" style="margin-bottom:14px;">
+          <label>Doctor Availability Controls</label>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;">
+            <button class="btn btn-sm" type="button" onclick="setDocAvail('AVAILABLE')">Available</button>
+            <button class="btn btn-sec btn-sm" type="button" onclick="setDocAvail('ON_BREAK', 15)">Break 15m</button>
+            <button class="btn btn-sec btn-sm" style="color:var(--bad);" type="button" onclick="setDocAvail('STOPPED')">Stop</button>
+          </div>
+          <button class="btn btn-sec" style="margin-top:8px;" type="button" onclick="staffCallNext()">Call Next Patient</button>
+        </div>
+
+        <label for="scanCodeInput">Scan / Enter Patient Booking Code</label>
+        <div style="display:flex;gap:8px;">
+          <input id="scanCodeInput" style="margin:0;flex:1;font-family:monospace;" placeholder="QRBK2026 or VV-BK-..." />
+          <button class="btn btn-sm" type="button" onclick="staffScanBooking()">Scan</button>
+        </div>
+        <div id="staffResult" style="margin-top:10px;"></div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav" aria-label="Primary Navigation">
+    <button type="button" class="active" data-tab="book"><span class="ico">📲</span><span>Book OP</span></button>
+    <button type="button" data-tab="voice"><span class="ico">📞</span><span>Voice</span></button>
+    <button type="button" data-tab="track"><span class="ico">💬</span><span>Updates</span></button>
+    <button type="button" data-tab="meds"><span class="ico">💊</span><span>Medicines</span></button>
+    <button type="button" data-tab="staff"><span class="ico">🩺</span><span>Staff</span></button>
+  </nav>
+
+  <script>
+    (function () {
+      const STORAGE_API = 'vv_mobile_api_url';
+      const STORAGE_TOKEN = 'vv_mobile_bearer';
+      const STORAGE_USER = 'vv_mobile_user';
+      const isHostedOrigin = typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol) && window.location.port !== '5173';
+      const DEFAULT_API = isHostedOrigin ? window.location.origin : 'http://localhost:4000';
+
+      let savedApi = localStorage.getItem(STORAGE_API) || '';
+      if (isHostedOrigin && (!savedApi || savedApi.indexOf('localhost') !== -1)) {
+        savedApi = DEFAULT_API;
+      }
+      let apiBase = (savedApi || DEFAULT_API).replace(/\/$/, '');
+      let authToken = localStorage.getItem(STORAGE_TOKEN) || '';
+      let authUser = null;
+      try { authUser = JSON.parse(localStorage.getItem(STORAGE_USER) || 'null'); } catch {}
+      let activeLang = 'en';
+      let roster = null;
+      let voiceState = {};
+      let recognition = null;
+      let liveCallLoop = false;
+
+      document.getElementById('apiUrlInput').value = apiBase;
+      updateConnLabel();
+      if (authUser && authToken) renderStaffSignedIn();
+
+      document.getElementById('themeBtn').onclick = function () {
+        document.documentElement.classList.toggle('dark');
+      };
+      document.getElementById('cfgBtn').onclick = function () {
+        document.getElementById('cfgPanel').classList.toggle('hidden');
+      };
+
+      document.querySelectorAll('.bottom-nav button').forEach(function (btn) {
+        btn.onclick = function () {
+          var target = btn.getAttribute('data-tab');
+          document.querySelectorAll('.bottom-nav button').forEach(function (b) { b.classList.remove('active'); });
+          btn.classList.add('active');
+          document.querySelectorAll('.tab-page').forEach(function (sec) { sec.classList.add('hidden'); });
+          document.getElementById('tab-' + target).classList.remove('hidden');
+        };
+      });
+
+      document.querySelectorAll('#langChips .chip').forEach(function (chip) {
+        chip.onclick = function () {
+          document.querySelectorAll('#langChips .chip').forEach(function (c) { c.classList.remove('active'); });
+          chip.classList.add('active');
+          activeLang = chip.getAttribute('data-lang') || 'en';
+        };
+      });
+
+      function updateConnLabel() {
+        document.getElementById('connStatus').textContent = 'Server: ' + apiBase;
+      }
+
+      window.setApiPreset = function (url) {
+        document.getElementById('apiUrlInput').value = url;
+      };
+
+      window.saveServerUrl = function () {
+        var val = (document.getElementById('apiUrlInput').value || DEFAULT_API).trim().replace(/\/$/, '');
+        apiBase = val || DEFAULT_API;
+        localStorage.setItem(STORAGE_API, apiBase);
+        updateConnLabel();
+        loadRoster();
+        document.getElementById('cfgPanel').classList.add('hidden');
+      };
+
+      async function apiFetch(path, opts) {
+        opts = opts || {};
+        var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
+        if (authToken && !path.includes('/public/') && !path.includes('/tracker/') && !path.includes('/medicine-hub/')) {
+          headers['Authorization'] = 'Bearer ' + authToken;
+        }
+        var res = await fetch(apiBase + path, Object.assign({}, opts, { headers: headers }));
+        var data = await res.json().catch(function () { return {}; });
+        if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+        return data;
+      }
+
+      window.pingServer = async function () {
+        var out = document.getElementById('pingResult');
+        out.textContent = 'Checking ' + apiBase + '/api/v1/health...';
+        try {
+          var t0 = Date.now();
+          var h = await apiFetch('/api/v1/health');
+          out.innerHTML = '<span class="badge b-ok">Connected in ' + (Date.now() - t0) + 'ms · DB: ' + (h.db || 'ok') + '</span>';
+        } catch (e) {
+          out.innerHTML = '<span class="badge b-bad">Unreachable: ' + e.message + '</span>';
+        }
+      };
+
+      // Code128B Standard Barcode SVG Generator (zero CDN dependencies)
+      var C128 = [
+        '212222','222122','222221','121223','121322','131222','122213','122312','132212','221213',
+        '221312','231212','112232','122132','122231','113222','123122','123221','223211','221132',
+        '221231','213212','223112','312131','311222','321122','321221','312212','322112','322211',
+        '212123','212321','232121','111323','131123','131321','112313','132113','132311','211313',
+        '231113','231311','112133','112331','132131','113123','113321','133121','313121','211331',
+        '231131','213113','213311','213131','311123','311321','331121','312113','312311','332111',
+        '314111','221411','431111','111224','111422','121124','121421','141122','141221','112214',
+        '112412','122114','122411','142112','142211','241211','221114','413111','241112','134111',
+        '111242','121142','121241','114212','124112','124211','411212','421112','421211','212141',
+        '214121','412121','111143','111341','131141','114113','114311','411113','411311','113141',
+        '114131','311141','411131','211412','211214','211232','2331112'
+      ];
+      function renderBarcodeSvg(text) {
+        var clean = String(text || 'VV-BK').replace(/[^\x20-\x7E]/g, '-');
+        var codes = [104], sum = 104;
+        for (var i = 0; i < clean.length; i++) {
+          var v = clean.charCodeAt(i) - 32;
+          codes.push(v); sum += v * (i + 1);
+        }
+        codes.push(sum % 103, 106);
+        var x = 8, rects = '';
+        codes.forEach(function (c) {
+          var pat = C128[c] || C128[0];
+          for (var j = 0; j < pat.length; j++) {
+            var w = Number(pat[j]);
+            if (j % 2 === 0) rects += '<rect x="' + x + '" y="2" width="' + w + '" height="44" fill="#17201D"/>';
+            x += w;
+          }
+        });
+        x += 8;
+        return '<svg viewBox="0 0 ' + x + ' 48" style="width:100%;max-width:260px;height:48px;background:#fff;">' + rects + '</svg><div style="font-family:monospace;font-weight:700;font-size:12px;">' + clean + '</div>';
+      }
+
+      async function loadRoster() {
+        try {
+          roster = await apiFetch('/api/v1/booking/public/roster');
+          if (roster.hospital && roster.hospital.name) {
+            document.getElementById('clinicTitle').textContent = roster.hospital.name;
+          }
+          var sel = document.getElementById('bDoctor');
+          sel.innerHTML = '<option value="">Auto-Recommend Fastest Specialist</option>';
+          (roster.doctors || []).forEach(function (d) {
+            var opt = document.createElement('option');
+            opt.value = d.id;
+            opt.disabled = d.availabilityStatus === 'STOPPED';
+            opt.textContent = d.name + ' (' + d.department + ' · ' + d.availabilityStatus + ' · ~' + d.p50Minutes + 'm)';
+            sel.appendChild(opt);
+          });
+        } catch {}
+      }
+      loadRoster();
+
+      var recTimer = null;
+      window.setComplaint = function (txt) {
+        document.getElementById('bComplaint').value = txt;
+        triggerRecommend();
+      };
+      document.getElementById('bComplaint').addEventListener('input', function () {
+        clearTimeout(recTimer);
+        recTimer = setTimeout(triggerRecommend, 300);
+      });
+      async function triggerRecommend() {
+        var c = document.getElementById('bComplaint').value.trim();
+        var recEl = document.getElementById('recBanner');
+        if (c.length < 3 || !roster || !roster.hospital) { recEl.classList.add('hidden'); return; }
+        try {
+          var r = await apiFetch('/api/v1/booking/public/recommend', {
+            method: 'POST',
+            body: JSON.stringify({
+              hospitalId: roster.hospital.id,
+              complaint: c,
+              age: Number(document.getElementById('bAge').value || 30),
+              sex: document.getElementById('bSex').value,
+              language: activeLang,
+            }),
+          });
+          recEl.classList.remove('hidden');
+          recEl.innerHTML = '✨ Recommended: <strong>' + r.recommendation.department + '</strong>' + (r.recommendedDoctor ? ' → ' + r.recommendedDoctor.name : '');
+        } catch {}
+      }
+
+      function renderPassCard(targetId, res) {
+        var el = document.getElementById(targetId);
+        el.classList.remove('hidden');
+        var a = res.appointment;
+        var html = '<div class="pass-box">' +
+          '<div style="font-size:12px;font-weight:700;color:#0B4F44;">OP BOOKING PASS · ' + a.status + '</div>' +
+          '<div style="font-size:22px;font-weight:900;font-family:monospace;margin:4px 0;">' + a.bookingCode + '</div>' +
+          renderBarcodeSvg(res.barcodeValue || a.barcodeValue) +
+          '<div style="font-size:12px;margin-top:8px;">Doctor: <strong>' + ((a.doctor && a.doctor.name) || 'Assigned OPD') + '</strong></div>';
+        if (a.status === 'PENDING_CHECKIN' && res.demoOtp) {
+          html += '<div style="margin-top:8px;padding:8px;background:#FFFCE8;border-radius:10px;font-size:12px;">OTP (WhatsApp Sim): <strong>' + res.demoOtp + '</strong> <button class="btn btn-sm" style="margin-left:6px;" onclick="confirmPassOtp(\'' + a.bookingCode + '\',\'' + res.demoOtp + '\',\'' + targetId + '\')">Verify OTP</button></div>';
+        }
+        html += '</div>';
+        el.innerHTML = html;
+      }
+
+      window.confirmPassOtp = async function (code, otp, targetId) {
+        try {
+          var res = await apiFetch('/api/v1/booking/public/' + encodeURIComponent(code) + '/verify-otp', {
+            method: 'POST', body: JSON.stringify({ otp: otp }),
+          });
+          renderPassCard(targetId, { appointment: res.appointment, barcodeValue: res.appointment.barcodeValue });
+        } catch (e) { alert(e.message); }
+      };
+
+      document.getElementById('bookForm').onsubmit = async function (e) {
+        e.preventDefault();
+        var errEl = document.getElementById('bookError');
+        errEl.classList.add('hidden');
+        var btn = document.getElementById('bookSubmitBtn');
+        btn.disabled = true;
+        try {
+          var docId = document.getElementById('bDoctor').value;
+          var res = await apiFetch('/api/v1/booking/public', {
+            method: 'POST',
+            body: JSON.stringify({
+              hospitalId: roster && roster.hospital ? roster.hospital.id : undefined,
+              bookingSource: 'qr',
+              patientName: document.getElementById('bName').value.trim(),
+              phone: document.getElementById('bPhone').value.trim(),
+              age: Number(document.getElementById('bAge').value || 30),
+              sex: document.getElementById('bSex').value,
+              preferredLanguage: activeLang,
+              complaint: document.getElementById('bComplaint').value.trim(),
+              readingHelp: document.getElementById('bHelp').value,
+              doctorId: docId || undefined,
+              notifyConsent: true,
+            }),
+          });
+          renderPassCard('bookPassArea', res);
+          document.getElementById('trackInput').value = res.appointment.bookingCode;
+        } catch (err) {
+          errEl.textContent = err.message;
+          errEl.classList.remove('hidden');
+        } finally { btn.disabled = false; }
+      };
+
+      // Voice Agent
+      function appendVoiceBubble(role, text) {
+        var box = document.getElementById('voiceChat');
+        var div = document.createElement('div');
+        div.className = 'bubble ' + role;
+        div.textContent = text;
+        box.appendChild(div);
+        box.scrollTop = box.scrollHeight;
+      }
+
+      window.sendVoiceTurn = async function (overrideText) {
+        var inp = document.getElementById('voiceInput');
+        var txt = (overrideText !== undefined ? overrideText : inp.value).trim();
+        if (!txt) return;
+        inp.value = '';
+        appendVoiceBubble('caller', txt);
+        try {
+          var res = await apiFetch('/api/v1/booking/public/voice-turn', {
+            method: 'POST',
+            body: JSON.stringify({
+              hospitalId: roster && roster.hospital ? roster.hospital.id : undefined,
+              language: activeLang,
+              transcript: txt,
+              sessionState: voiceState,
+              autoConfirmOtp: true,
+            }),
+          });
+          voiceState = res.sessionState || {};
+          appendVoiceBubble('agent', res.replyText);
+          var isBookedNow = res.status === 'BOOKED' && res.appointment;
+          if (isBookedNow) {
+            liveCallLoop = false;
+            document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
+            renderPassCard('voicePassArea', res);
+            document.getElementById('trackInput').value = res.appointment.bookingCode;
+          }
+          if ('speechSynthesis' in window) {
+            try {
+              window.speechSynthesis.cancel();
+              var u = new SpeechSynthesisUtterance(res.replyText);
+              u.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
+              u.onend = function () {
+                if (liveCallLoop && !isBookedNow) startSingleListen();
+              };
+              window.speechSynthesis.speak(u);
+            } catch {
+              if (liveCallLoop && !isBookedNow) startSingleListen();
+            }
+          } else if (liveCallLoop && !isBookedNow) {
+            startSingleListen();
+          }
+        } catch (e) {
+          liveCallLoop = false;
+          document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
+          appendVoiceBubble('agent', 'Error: ' + e.message);
+        }
+      };
+
+      function startSingleListen() {
+        var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+        if (!SR) {
+          liveCallLoop = false;
+          document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
+          alert('Microphone speech recognition unavailable in this WebView; tap sample phrases or type.');
+          return;
+        }
+        if (recognition) { try { recognition.stop(); } catch {} recognition = null; }
+        recognition = new SR();
+        recognition.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
+        recognition.onresult = function (ev) {
+          var s = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+          document.getElementById('micBtn').textContent = '🎤 Speak';
+          recognition = null;
+          if (s) sendVoiceTurn(s);
+        };
+        recognition.onerror = recognition.onend = function () {
+          document.getElementById('micBtn').textContent = '🎤 Speak';
+          recognition = null;
+        };
+        document.getElementById('micBtn').textContent = '⏹ Listening';
+        recognition.start();
+      }
+
+      window.toggleLiveCall = function () {
+        liveCallLoop = !liveCallLoop;
+        var btn = document.getElementById('liveCallBtn');
+        if (!liveCallLoop) {
+          btn.textContent = '📞 Start Live Call';
+          if (recognition) { try { recognition.stop(); } catch {} recognition = null; }
+          document.getElementById('micBtn').textContent = '🎤 Speak';
+          try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch {}
+          return;
+        }
+        btn.textContent = '⏹ Hang Up';
+        var greet = activeLang === 'hi'
+          ? 'नमस्ते! कृपया अपना नाम, मोबाइल नंबर, उम्र और लक्षण बताएं।'
+          : activeLang === 'te'
+            ? 'నమస్కారం! మీ పేరు, ఫోన్ నంబర్, వయస్సు మరియు లక్షణాలు చెప్పండి.'
+            : 'Namaste! Tell me your full name, 10-digit mobile number, age and symptoms.';
+        if ('speechSynthesis' in window) {
+          try {
+            window.speechSynthesis.cancel();
+            var u = new SpeechSynthesisUtterance(greet);
+            u.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
+            u.onend = function () { if (liveCallLoop) startSingleListen(); };
+            window.speechSynthesis.speak(u);
+          } catch {
+            startSingleListen();
+          }
+        } else {
+          startSingleListen();
+        }
+      };
+
+      window.toggleMic = function () {
+        if (recognition) {
+          recognition.stop();
+          recognition = null;
+          document.getElementById('micBtn').textContent = '🎤 Speak';
+          return;
+        }
+        startSingleListen();
+      };
+
+      // Turn Tracker & WhatsApp Updates
+      window.lookupTrack = async function () {
+        var code = document.getElementById('trackInput').value.trim();
+        var out = document.getElementById('trackOutput');
+        if (!code) return;
+        out.innerHTML = '<p class="muted">Loading live status...</p>';
+        try {
+          var res = await apiFetch('/api/v1/booking/public/' + encodeURIComponent(code));
+          var waHtml = '<div class="wa-thread"><div style="font-size:11px;font-weight:800;margin-bottom:6px;color:#0B4F44;">WhatsApp Journey Updates</div>';
+          (res.whatsappThread || []).forEach(function (m) {
+            var cardImg = m.metadata && m.metadata.cardPngUrl ? '<img src="' + m.metadata.cardPngUrl + '" alt="WhatsApp Card" style="width:100%;border-radius:8px;margin-top:6px;border:1px solid var(--border);" onerror="this.style.display=\'none\'" />' : '';
+            waHtml += '<div class="wa-msg"><strong>' + m.eventType + '</strong><br/>' + m.message + cardImg + '</div>';
+          });
+          if (!res.whatsappThread || res.whatsappThread.length === 0) {
+            waHtml += '<div class="muted">No WhatsApp messages yet.</div>';
+          }
+          waHtml += '</div>';
+          out.innerHTML = '<div class="status-banner">Code <strong>' + res.appointment.bookingCode + '</strong> · Status: <strong>' + res.appointment.status + '</strong>' + (res.appointment.linkedVisit ? ' · Token: <strong>' + res.appointment.linkedVisit.shortToken + '</strong>' : '') + '</div>' + waHtml;
+          return;
+        } catch {}
+        try {
+          var tr = await apiFetch('/api/v1/tracker/' + encodeURIComponent(code));
+          out.innerHTML = '<div class="status-banner">Token <strong>' + tr.shortToken + '</strong> · Stage: <strong>' + tr.state + '</strong> · Ahead: ' + (tr.positionAhead || 0) + '</div>';
+        } catch (e) {
+          out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>';
+        }
+      };
+
+      // Medicine Hub Visual Guide
+      window.unlockMeds = async function () {
+        var code = document.getElementById('medCode').value.trim();
+        var pin = document.getElementById('medPin').value.trim();
+        var out = document.getElementById('medOutput');
+        if (!code || !pin) return;
+        out.innerHTML = '<p class="muted">Unlocking picture card...</p>';
+        try {
+          var data = await apiFetch('/api/v1/medicine-hub/' + encodeURIComponent(code) + '/unlock', {
+            method: 'POST', body: JSON.stringify({ pin: pin }),
+          });
+          var pngUrl = apiBase + '/api/v1/medicine-hub/' + encodeURIComponent(code) + '/card.png?pin=' + encodeURIComponent(pin);
+          var svgUrl = apiBase + '/api/v1/medicine-hub/' + encodeURIComponent(code) + '/card.svg?pin=' + encodeURIComponent(pin);
+          var html = '<img src="' + pngUrl + '" alt="Pictorial Medicine Card" onerror="this.onerror=null;this.src=\'' + svgUrl + '\'" style="width:100%;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fff;" />';
+          if (data.schedulePlan && data.schedulePlan.slots) {
+            Object.keys(data.schedulePlan.slots).forEach(function (slot) {
+              var items = data.schedulePlan.slots[slot] || [];
+              if (items.length === 0) return;
+              html += '<div class="status-banner"><strong>' + slot.toUpperCase() + ':</strong> ' + items.map(function (i) { return i.name + ' (' + (i.quantityPerDose || 1) + ' ' + (i.unit || 'tab') + ')'; }).join(', ') + '</div>';
+            });
+          }
+          out.innerHTML = html;
+        } catch (e) {
+          out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>';
+        }
+      };
+
+      // Staff Mobile Bearer Auth & Quick Scan
+      function renderStaffSignedIn() {
+        document.getElementById('staffLoginCard').classList.add('hidden');
+        document.getElementById('staffDeskCard').classList.remove('hidden');
+        document.getElementById('staffNameLbl').textContent = (authUser.name || 'Staff') + ' (' + (authUser.role || '') + ')';
+        if (authUser.role === 'doctor' || authUser.role === 'admin') {
+          document.getElementById('doctorControls').classList.remove('hidden');
+        } else {
+          document.getElementById('doctorControls').classList.add('hidden');
+        }
+      }
+
+      window.staffLogin = async function () {
+        var errEl = document.getElementById('staffLoginErr');
+        errEl.textContent = '';
+        try {
+          var res = await apiFetch('/api/v1/auth/mobile-login', {
+            method: 'POST',
+            body: JSON.stringify({
+              email: document.getElementById('sEmail').value.trim(),
+              password: document.getElementById('sPass').value,
+            }),
+          });
+          authToken = res.accessToken;
+          authUser = res.user;
+          localStorage.setItem(STORAGE_TOKEN, authToken);
+          localStorage.setItem(STORAGE_USER, JSON.stringify(authUser));
+          renderStaffSignedIn();
+        } catch (e) {
+          errEl.textContent = e.message;
+        }
+      };
+
+      window.staffLogout = function () {
+        authToken = ''; authUser = null;
+        localStorage.removeItem(STORAGE_TOKEN);
+        localStorage.removeItem(STORAGE_USER);
+        document.getElementById('staffDeskCard').classList.add('hidden');
+        document.getElementById('staffLoginCard').classList.remove('hidden');
+      };
+
+      window.setDocAvail = async function (st, mins) {
+        var out = document.getElementById('staffResult');
+        try {
+          var r = await apiFetch('/api/v1/visits/doctor-availability', {
+            method: 'POST', body: JSON.stringify({ status: st, breakMinutes: mins }),
+          });
+          out.innerHTML = '<div class="status-banner">Status set: <strong>' + r.availabilityStatus + '</strong></div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+      };
+
+      window.staffCallNext = async function () {
+        var out = document.getElementById('staffResult');
+        try {
+          var r = await apiFetch('/api/v1/visits/call-next', { method: 'POST', body: JSON.stringify({}) });
+          out.innerHTML = r.empty
+            ? '<div class="status-banner">' + r.message + '</div>'
+            : '<div class="status-banner">Calling <strong>' + r.visit.shortToken + '</strong> (' + (r.visit.patientId && r.visit.patientId.name || 'Patient') + ')</div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+      };
+
+      window.staffScanBooking = async function () {
+        var code = document.getElementById('scanCodeInput').value.trim();
+        var out = document.getElementById('staffResult');
+        if (!code) return;
+        try {
+          var d = await apiFetch('/api/v1/booking/staff/scan/' + encodeURIComponent(code));
+          var a = d.appointment;
+          out.innerHTML = '<div class="card" style="margin:0;">' +
+            '<strong>' + a.patientName + ' (' + a.age + 'y)</strong> · ' + a.status +
+            '<div class="muted">' + a.complaint + '</div>' +
+            '<button class="btn" style="margin-top:8px;" onclick="staffApproveCheckIn(\'' + a.id + '\')">Approve &amp; Issue OP Token</button>' +
+            '</div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+      };
+
+      window.staffApproveCheckIn = async function (id) {
+        var out = document.getElementById('staffResult');
+        try {
+          var r = await apiFetch('/api/v1/booking/staff/' + encodeURIComponent(id) + '/check-in', {
+            method: 'POST', body: JSON.stringify({ skipOtpByStaff: true }),
+          });
+          out.innerHTML = '<div class="status-banner"><span class="badge b-ok">CHECKED IN</span> Issued <strong>' + r.shortToken + '</strong> · Tracker: ' + r.trackerCode + '</div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+      };
+    })();
+  </script>
+</body>
+</html>

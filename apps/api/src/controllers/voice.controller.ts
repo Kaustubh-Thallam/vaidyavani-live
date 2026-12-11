@@ -6,6 +6,7 @@ import { LlmExtractionProvider } from '../ai/llm-extraction.js';
 import { transcribeServerAudio } from '../ai/server-speech.js';
 import { VoiceEvent } from '../models/VoiceEvent.js';
 import { env } from '../config/env.js';
+import { listOllamaModels } from '../ai/ollama-client.js';
 
 const ruleProvider = new RuleExtractionProvider();
 const llmProvider = new LlmExtractionProvider();
@@ -90,6 +91,7 @@ export async function logVoiceEvent(req: Request, res: Response, next: NextFunct
 
     const event = await VoiceEvent.create({
       ...data,
+      isDemoSeed: false,
       fieldsFilledCount: derivedFieldsCount,
       estimatedTapsSaved: derivedTaps,
       userId: req.user!.userId,
@@ -113,4 +115,18 @@ export async function updateVoiceEvent(req: Request, res: Response, next: NextFu
     }
     res.json(event);
   } catch (err) { next(err); }
+}
+
+export async function getOllamaModels(req: Request, res: Response, next: NextFunction) {
+  try {
+    const force = req.query.refresh === '1' || req.query.refresh === 'true';
+    const result = await listOllamaModels(force);
+    res.json({
+      ...result,
+      configuredProvider: env.LLM_PROVIDER,
+      configuredModel: env.OLLAMA_MODEL || null,
+    });
+  } catch (err) {
+    next(err);
+  }
 }

@@ -1,9 +1,11 @@
+import type { ClientSession } from 'mongoose';
 import { Visit, type IVisit } from '../models/Visit.js';
 import { AuditLog } from '../models/AuditLog.js';
 import { Consultation } from '../models/Consultation.js';
 import { VISIT_TRANSITIONS, ROLE_TRANSITION_MAP, type VisitState, type Role } from '@vaidyavani/shared';
 import { writeAudit } from './audit.js';
 import { createError } from '../middleware/error-handler.js';
+import { notifyVisitStageWhatsapp } from './whatsapp-journey.js';
 
 interface TransitionParams {
   visitId: string;
@@ -13,6 +15,7 @@ interface TransitionParams {
   hospitalId: string;
   version: number;
   ip?: string;
+  session?: ClientSession;
 }
 
 const REVERSIBLE_FROM_STATES = new Set<VisitState>([
@@ -24,9 +27,11 @@ const REVERSIBLE_FROM_STATES = new Set<VisitState>([
 ]);
 
 export async function transitionVisit(params: TransitionParams): Promise<IVisit> {
-  const { visitId, targetState, actorId, actorRole, hospitalId, version, ip } = params;
+  const { visitId, targetState, actorId, actorRole, hospitalId, version, ip, session } = params;
 
-  const visit = await Visit.findOne({ _id: visitId, hospitalId });
+  const query = Visit.findOne({ _id: visitId, hospitalId });
+  if (session) query.session(session);
+  const visit = await query;
   if (!visit) throw createError(404, 'NOT_FOUND', 'Visit not found.');
 
   if (visit.version !== version) {
@@ -50,13 +55,35 @@ export async function transitionVisit(params: TransitionParams): Promise<IVisit>
     visit.assignedDoctor = actorId as any;
   }
   visit.version += 1;
-  await visit.save();
+  await visit.save(session ? { session } : undefined);
 
   await writeAudit({
     actorId, role: actorRole, action: 'TRANSITION', entityType: 'Visit', entityId: visitId,
     before: { state: previousState, version }, after: { state: targetState, version: visit.version },
-    ip, hospitalId,
+    ip, hospitalId, session,
   });
+
+  if (!session) {
+    await notifyVisitStageWhatsapp({
+      hospitalId,
+      visitId,
+      fromState: previousState as VisitState,
+      toState: targetState,
+      timestamp: visit.timestamps[targetState] as Date,
+      version: visit.version,
+    });
+  } else {
+    setImmediate(() => {
+      notifyVisitStageWhatsapp({
+        hospitalId,
+        visitId,
+        fromState: previousState as VisitState,
+        toState: targetState,
+        timestamp: new Date(),
+        version: visit.version,
+      }).catch(() => {});
+    });
+  }
 
   return visit;
 }

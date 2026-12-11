@@ -55,8 +55,8 @@ export function FieldRow({
 
   return (
     <div className={clsx('space-y-1.5', className)}>
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={inputId} className="text-sm font-medium flex items-center gap-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+        <label htmlFor={inputId} className="text-sm font-medium flex flex-wrap items-center gap-1.5 min-w-0">
           {label}
           {required && <span className="text-danger-dark dark:text-red-300">*</span>}
           <AnimatePresence>
@@ -79,7 +79,7 @@ export function FieldRow({
           )}
         </label>
         {confidence !== undefined && (
-          <ConfidenceMeter value={confidence} className="w-24" />
+          <ConfidenceMeter value={confidence} className="w-20 shrink-0" />
         )}
       </div>
 

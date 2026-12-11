@@ -1,11 +1,29 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
-import type { FormularyStatus } from '@vaidyavani/shared';
+import {
+  DOSAGE_FORMS,
+  DOSAGE_UNITS,
+  PILL_COLOURS,
+  PILL_SHAPES,
+  STOCK_UNITS,
+  type DosageForm,
+  type DosageUnit,
+  type FormularyStatus,
+  type PillColour,
+  type PillShape,
+  type StockUnit,
+} from '@vaidyavani/shared';
+
+export interface IDrugBatchAppearance {
+  shape: PillShape;
+  colour: PillColour;
+}
 
 export interface IDrugBatch {
   batchNumber: string;
   expiryDate: Date;
   qty: number;
   receivedAt: Date;
+  appearance?: IDrugBatchAppearance;
 }
 
 export interface IDrug extends Document {
@@ -13,6 +31,12 @@ export interface IDrug extends Document {
   code: string;
   name: string;
   class?: string;
+  dosageForm: DosageForm;
+  strengthLabel?: string;
+  unit: DosageUnit;
+  stockUnit: StockUnit;
+  packSize: number;
+  highAlert: boolean;
   maxSingleDoseMg?: number;
   maxDailyDoseMg?: number;
   maxSingleMgPerKg?: number;
@@ -41,6 +65,10 @@ const drugBatchSubSchema = new Schema(
     expiryDate: { type: Date, required: true },
     qty: { type: Number, required: true, min: 0 },
     receivedAt: { type: Date, default: Date.now },
+    appearance: {
+      shape: { type: String, enum: PILL_SHAPES },
+      colour: { type: String, enum: PILL_COLOURS },
+    },
   },
   { _id: false },
 );
@@ -50,6 +78,12 @@ const drugSchema = new Schema<IDrug>(
     code: { type: String, required: true, maxlength: 20 },
     name: { type: String, required: true, maxlength: 200 },
     class: { type: String, maxlength: 100 },
+    dosageForm: { type: String, default: 'tablet', enum: DOSAGE_FORMS },
+    strengthLabel: { type: String, maxlength: 40 },
+    unit: { type: String, default: 'tablet', enum: DOSAGE_UNITS },
+    stockUnit: { type: String, default: 'tablet', enum: STOCK_UNITS },
+    packSize: { type: Number, default: 1, min: 0.1 },
+    highAlert: { type: Boolean, default: false },
     maxSingleDoseMg: { type: Number, min: 0 },
     maxDailyDoseMg: { type: Number, min: 0 },
     maxSingleMgPerKg: { type: Number, min: 0 },

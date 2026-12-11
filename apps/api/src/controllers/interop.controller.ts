@@ -14,6 +14,8 @@ import { signCareCardToken, getPublicCareCardData, verifyCareCardToken } from '.
 import { abhaAdapter, smsAdapter, upiAdapter } from '../services/adapters.js';
 import { writeAudit } from '../services/audit.js';
 import { createError } from '../middleware/error-handler.js';
+import { buildPublicUrl } from '../services/short-code.js';
+import { buildCareCardSvg, renderSvgToPng } from '../services/png-card-renderer.js';
 
 const SendCareCardSchema = z.object({
   phone: z.string().min(7).max(20).optional(),
@@ -97,10 +99,17 @@ export async function sendCareCardViaMessaging(req: Request, res: Response, next
       hospitalId,
     });
 
-    const url = `/care-card?token=${encodeURIComponent(token)}`;
+    const relUrl = `/care-card?token=${encodeURIComponent(token)}`;
+    const url = buildPublicUrl(relUrl);
+    const pngUrl = buildPublicUrl(`/api/v1/care-card/card.png?token=${encodeURIComponent(token)}`);
     const message = `Namaste ${patient.name} (Token: ${patient.token}). Your VaidyaVani Care Card is ready: ${url}`;
 
-    const delivery = await smsAdapter.send({ to: targetPhone, message, channel });
+    const delivery = await smsAdapter.send({
+      to: targetPhone,
+      message,
+      channel,
+      mediaUrl: channel === 'whatsapp' ? pngUrl : undefined,
+    });
 
     await Notification.create({
       targetRole: req.user!.role as any,
@@ -122,7 +131,7 @@ export async function sendCareCardViaMessaging(req: Request, res: Response, next
       hospitalId,
     });
 
-    res.json({ url, expiresAt, delivery });
+    res.json({ url: relUrl, publicUrl: url, pngUrl, expiresAt, delivery });
   } catch (err) { next(err); }
 }
 
@@ -136,6 +145,23 @@ export async function getPublicCareCard(req: Request, res: Response, next: NextF
     }
     const card = await getPublicCareCardData(token);
     res.json(card);
+  } catch (err) { next(err); }
+}
+
+// ── Public Care Card Raster PNG (WhatsApp Media Attachment) ──
+export async function getPublicCareCardPng(req: Request, res: Response, next: NextFunction) {
+  try {
+    const token = (req.query.token as string) || (req.params.token as string);
+    if (!token) {
+      res.status(400).json({ error: { code: 'TOKEN_REQUIRED', message: 'A signed care card token is required.' } });
+      return;
+    }
+    const card = await getPublicCareCardData(token);
+    const svg = buildCareCardSvg(card);
+    const png = renderSvgToPng(svg, 1200);
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    res.send(png);
   } catch (err) { next(err); }
 }
 
@@ -279,9 +305,10 @@ export async function deletePatientRecord(req: Request, res: Response, next: Nex
     const patient = await Patient.findOne({ _id: req.params.id, hospitalId });
     if (!patient) { res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Patient not found.' } }); return; }
 
-    const beforeSnap = { name: patient.name, token: patient.token };
+    const beforeSnap = { token: patient.token, uhid: patient.uhid };
     patient.name = `Erased Patient (${patient.token})`;
     patient.phone = undefined;
+    patient.caregiver = undefined;
     patient.abhaId = undefined;
     patient.allergies = [];
     await patient.save();

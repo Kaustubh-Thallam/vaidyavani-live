@@ -1,6 +1,6 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { LANGUAGES, LANGUAGE_LABELS, type Language } from '@vaidyavani/shared';
+import { DEFAULT_HOSPITAL_TIMEZONE, LANGUAGES, LANGUAGE_LABELS, type Language } from '@vaidyavani/shared';
 import { AppLayout } from '../components/AppLayout';
 import { Card, CardTitle } from '../components/Card';
 import { Button } from '../components/Button';
@@ -11,9 +11,9 @@ import { DataTable, type ColumnDef } from '../components/DataTable';
 import { toast } from '../components/Toast';
 import {
   getHospitalSettings, updateHospitalSettings, listDrugs, updateDrugStock,
-  createAdminDrug, reviewAdminDrug, runFollowUpReminders,
+  createAdminDrug, reviewAdminDrug, runFollowUpReminders, getSystemMetrics,
 } from '../lib/api-actions';
-import { Save, Plus, ShieldCheck, Ban, Plug, Tv, BellRing, ExternalLink } from 'lucide-react';
+import { Save, Plus, ShieldCheck, Ban, Plug, Tv, BellRing, ExternalLink, Lock } from 'lucide-react';
 
 export function AdminSettingsPage() {
   const queryClient = useQueryClient();
@@ -26,12 +26,23 @@ export function AdminSettingsPage() {
     queryKey: ['drugs'],
     queryFn: () => listDrugs() as Promise<any[]>,
   });
+  const metricsQ = useQuery({
+    queryKey: ['admin-metrics'],
+    queryFn: () => getSystemMetrics() as Promise<any>,
+  });
 
   const [hospForm, setHospForm] = useState({
     name: '', address: '', phone: '',
     consultationFee: '300', triageFee: '50', defaultLabFee: '150', followUpFreeDays: '7', taxRatePercent: '0',
     displayToken: 'VV-DEMO-DISPLAY',
+    timezone: DEFAULT_HOSPITAL_TIMEZONE,
     languagesEnabled: ['en', 'hi', 'te'] as Language[], currency: 'INR',
+    features: {
+      turnTracker: true,
+      kitWorkflow: true,
+      ivrReminders: true,
+      lobby3d: true,
+    },
   });
 
   const [newDrug, setNewDrug] = useState({
@@ -42,6 +53,7 @@ export function AdminSettingsPage() {
     if (settingsQ.data) {
       const h = settingsQ.data;
       const tariff = h.settings?.tariff || {};
+      const features = h.settings?.features || {};
       setHospForm({
         name: h.name || '',
         address: h.address || '',
@@ -52,8 +64,15 @@ export function AdminSettingsPage() {
         followUpFreeDays: String(tariff.followUpFreeDays ?? 7),
         taxRatePercent: String(tariff.taxRatePercent ?? 0),
         displayToken: h.settings?.displayToken || 'VV-DEMO-DISPLAY',
+        timezone: h.settings?.timezone || DEFAULT_HOSPITAL_TIMEZONE,
         languagesEnabled: h.settings?.languagesEnabled || ['en'],
         currency: h.settings?.currency || 'INR',
+        features: {
+          turnTracker: features.turnTracker !== false,
+          kitWorkflow: features.kitWorkflow !== false,
+          ivrReminders: features.ivrReminders !== false,
+          lobby3d: features.lobby3d !== false,
+        },
       });
     }
   }, [settingsQ.data]);
@@ -66,6 +85,7 @@ export function AdminSettingsPage() {
       consultationFee: Number(hospForm.consultationFee),
       languagesEnabled: hospForm.languagesEnabled,
       currency: hospForm.currency,
+      timezone: hospForm.timezone.trim() || DEFAULT_HOSPITAL_TIMEZONE,
       displayToken: hospForm.displayToken.trim() || undefined,
       tariff: {
         consultationFee: Number(hospForm.consultationFee),
@@ -74,10 +94,12 @@ export function AdminSettingsPage() {
         followUpFreeDays: Number(hospForm.followUpFreeDays),
         taxRatePercent: Number(hospForm.taxRatePercent),
       },
+      features: hospForm.features,
     }),
     onSuccess: () => {
       toast.success('Hospital settings & tariff schedule saved.');
       queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
+      queryClient.invalidateQueries({ queryKey: ['auth', 'me'] });
     },
     onError: (err: any) => toast.error(err.message || 'Save failed.'),
   });
@@ -133,6 +155,7 @@ export function AdminSettingsPage() {
   const verifiedDrugs = allDrugs.filter((d: any) => d.clinicalStatus === 'verified').length;
   const deprecatedDrugs = allDrugs.filter((d: any) => d.clinicalStatus === 'deprecated').length;
   const demoUnverifiedDrugs = allDrugs.length - verifiedDrugs - deprecatedDrugs;
+  const verifiedPct = allDrugs.length > 0 ? Math.round((verifiedDrugs / allDrugs.length) * 100) : 0;
   const adapterModes = settingsQ.data?.adapterModes;
 
   function toggleLang(lang: Language) {
@@ -253,9 +276,10 @@ export function AdminSettingsPage() {
             <form onSubmit={(e: FormEvent) => { e.preventDefault(); saveSettingsMut.mutate(); }} className="mt-4 space-y-4">
               <Input label="Hospital name" required value={hospForm.name} onChange={(e) => setHospForm({ ...hospForm, name: e.target.value })} />
               <Input label="Address" value={hospForm.address} onChange={(e) => setHospForm({ ...hospForm, address: e.target.value })} />
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input label="Phone" value={hospForm.phone} onChange={(e) => setHospForm({ ...hospForm, phone: e.target.value })} />
                 <Input label="Display TV token" value={hospForm.displayToken} onChange={(e) => setHospForm({ ...hospForm, displayToken: e.target.value })} />
+                <Input label="Clinic timezone (IANA)" value={hospForm.timezone} onChange={(e) => setHospForm({ ...hospForm, timezone: e.target.value })} placeholder="Asia/Kolkata" />
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
@@ -285,6 +309,41 @@ export function AdminSettingsPage() {
                       >
                         {LANGUAGE_LABELS[l]}
                       </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="block text-sm font-medium">Hospital modules &amp; feature flags</label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+                  {(
+                    [
+                      { key: 'turnTracker', label: 'Turn Tracker (/t/<code>)' },
+                      { key: 'kitWorkflow', label: 'Dawa Saathi Kit A/B/C & Labels' },
+                      { key: 'ivrReminders', label: 'IVR Recovery & Voice Reminders' },
+                      { key: 'lobby3d', label: '3D Reception Lobby View' },
+                    ] as const
+                  ).map((item) => {
+                    const enabled = hospForm.features[item.key];
+                    return (
+                      <label
+                        key={item.key}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-cream/50 dark:bg-dark-bg/50 cursor-pointer min-h-[40px]"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={enabled}
+                          onChange={(e) =>
+                            setHospForm((f) => ({
+                              ...f,
+                              features: { ...f.features, [item.key]: e.target.checked },
+                            }))
+                          }
+                          className="h-4 w-4 rounded accent-primary"
+                        />
+                        <span className="font-medium text-ink dark:text-dark-ink">{item.label}</span>
+                      </label>
                     );
                   })}
                 </div>
@@ -387,9 +446,41 @@ export function AdminSettingsPage() {
           </Card>
         )}
 
+        {metricsQ.data && (
+          <Card padding="md">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div className="flex items-center gap-2">
+                <Lock size={16} className="text-primary dark:text-dark-primary" />
+                <CardTitle>Hardening, Scale &amp; Encryption Status</CardTitle>
+              </div>
+              <Badge variant={metricsQ.data.clinicEdgeMode ? 'warning' : 'success'}>
+                {metricsQ.data.clinicEdgeMode ? 'Clinic-Edge LAN Mode' : 'Connected Mode'}
+              </Badge>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
+              <div className="p-3 rounded-xl bg-ink/5 dark:bg-dark-ink/5">
+                <p className="text-ink/80 dark:text-dark-ink/80">PII Encryption</p>
+                <p className="font-semibold mt-0.5">{metricsQ.data.encryption?.algorithm || 'AES-256-GCM'}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-ink/5 dark:bg-dark-ink/5">
+                <p className="text-ink/80 dark:text-dark-ink/80">Transactions</p>
+                <p className="font-semibold mt-0.5 font-mono">{metricsQ.data.database?.transactionMode}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-ink/5 dark:bg-dark-ink/5">
+                <p className="text-ink/80 dark:text-dark-ink/80">Socket Adapter</p>
+                <p className="font-semibold mt-0.5 font-mono">{metricsQ.data.socket?.adapterMode} ({metricsQ.data.socket?.redisStatus})</p>
+              </div>
+              <div className="p-3 rounded-xl bg-ink/5 dark:bg-dark-ink/5">
+                <p className="text-ink/80 dark:text-dark-ink/80">Security Alerts (24h)</p>
+                <p className="font-semibold mt-0.5">{metricsQ.data.security?.alerts?.length ?? 0} active</p>
+              </div>
+            </div>
+          </Card>
+        )}
+
         <div className="grid grid-cols-3 gap-3">
           <div className="p-3 rounded-xl bg-success-light/60 dark:bg-success/15 text-center">
-            <p className="font-display text-lg font-bold text-success-dark dark:text-emerald-300">{verifiedDrugs}</p>
+            <p className="font-display text-lg font-bold text-success-dark dark:text-emerald-300">{verifiedDrugs} ({verifiedPct}%)</p>
             <p className="text-xs text-ink/75 dark:text-dark-ink/75">Clinically verified</p>
           </div>
           <div className="p-3 rounded-xl bg-warning-light/60 dark:bg-amber/15 text-center">

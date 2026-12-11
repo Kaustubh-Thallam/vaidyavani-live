@@ -25,7 +25,7 @@ const auditLogSchema = new Schema<IAuditLog>(
     role: {
       type: String,
       required: true,
-      enum: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing'],
+      enum: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'],
     },
     action: {
       type: String,
@@ -35,7 +35,7 @@ const auditLogSchema = new Schema<IAuditLog>(
     entityType: {
       type: String,
       required: true,
-      enum: ['Hospital', 'User', 'Patient', 'Visit', 'Vitals', 'Consultation', 'ConsultationTemplate', 'LabResult', 'Dispense', 'Bill', 'Drug', 'VoiceEvent', 'AuditLog', 'Notification'],
+      enum: ['Hospital', 'User', 'Patient', 'Visit', 'Vitals', 'Consultation', 'ConsultationTemplate', 'LabResult', 'Dispense', 'Bill', 'Drug', 'VoiceEvent', 'AuditLog', 'Notification', 'NotificationOutbox', 'EtaSnapshot', 'DoseReminder', 'Appointment'],
     },
     entityId: { type: Schema.Types.ObjectId },
     before: { type: Schema.Types.Mixed },

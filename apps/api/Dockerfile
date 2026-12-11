@@ -29,6 +29,7 @@ RUN pnpm install --filter @vaidyavani/api... --prod --frozen-lockfile
 COPY --from=builder /app/packages/shared/dist packages/shared/dist
 COPY --from=builder /app/apps/api/dist apps/api/dist
 COPY --from=builder /app/apps/web/dist apps/web/dist
+COPY --from=builder /app/apps/mobile apps/mobile
 
 EXPOSE 4000
 CMD ["node", "apps/api/dist/server.js"]

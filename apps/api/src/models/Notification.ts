@@ -18,7 +18,7 @@ const notificationSchema = new Schema<INotification>(
   {
     targetRole: {
       type: String,
-      enum: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing'],
+      enum: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'],
     },
     targetUserId: { type: Schema.Types.ObjectId, ref: 'User' },
     type: {
@@ -29,7 +29,7 @@ const notificationSchema = new Schema<INotification>(
     message: { type: String, required: true, maxlength: 500 },
     entityType: {
       type: String,
-      enum: ['Hospital', 'User', 'Patient', 'Visit', 'Vitals', 'Consultation', 'LabResult', 'Dispense', 'Bill', 'Drug', 'VoiceEvent', 'AuditLog', 'Notification'],
+      enum: ['Hospital', 'User', 'Patient', 'Visit', 'Vitals', 'Consultation', 'LabResult', 'Dispense', 'Bill', 'Drug', 'VoiceEvent', 'AuditLog', 'Notification', 'NotificationOutbox', 'EtaSnapshot', 'DoseReminder', 'Appointment'],
     },
     entityId: { type: Schema.Types.ObjectId },
     readAt: { type: Date },

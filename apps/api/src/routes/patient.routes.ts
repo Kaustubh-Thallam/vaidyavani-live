@@ -9,6 +9,7 @@ const router = Router();
 router.use(authenticate);
 router.get('/', authorize('admin', 'receptionist', 'doctor', 'nurse'), ctrl.listPatients);
 router.get('/lookup', authorize('admin', 'receptionist', 'doctor', 'nurse'), ctrl.lookupPatients);
+router.get('/fee-estimate', authorize('admin', 'receptionist', 'doctor', 'nurse', 'billing'), ctrl.getFeeEstimate);
 router.get('/:id', authorize('admin', 'receptionist', 'doctor', 'nurse'), ctrl.getPatient);
 router.post('/:id/visits', csrfProtection, authorize('admin', 'receptionist'), ctrl.createVisitForExistingPatient);
 router.get('/:id/timeline', authorize('admin', 'receptionist', 'doctor', 'nurse'), interop.getPatientTimeline);

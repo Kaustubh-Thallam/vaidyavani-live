@@ -161,7 +161,7 @@ function escapeRegExp(s: string): string {
 }
 
 function isAsciiText(s: string): boolean {
-  return /^[\x00-\x7F]+$/.test(s);
+  return Array.from(s).every((ch) => ch.charCodeAt(0) <= 127);
 }
 
 function hasWordMatch(text: string, phrase: string): boolean {

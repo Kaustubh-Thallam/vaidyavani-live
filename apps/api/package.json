@@ -6,11 +6,16 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
+    "start:worker": "node dist/worker.js",
     "seed": "tsx src/seed/index.ts",
+    "sim:queue": "tsx src/scripts/sim-queue.ts",
+    "load:burst": "tsx src/scripts/load-burst.ts",
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
+    "@resvg/resvg-js": "^2.6.2",
+    "@socket.io/redis-adapter": "^8.3.0",
     "@vaidyavani/shared": "workspace:*",
     "bcrypt": "^6.0.0",
     "cookie": "^2.0.2",
@@ -22,6 +27,8 @@
     "jsonwebtoken": "^9.0.2",
     "mongoose": "^8.14.1",
     "morgan": "^1.10.0",
+    "pino": "^10.4.0",
+    "redis": "^6.4.0",
     "socket.io": "^4.8.3",
     "uuid": "^11.1.0",
     "zod": "^3.24.4"
@@ -36,6 +43,7 @@
     "@types/morgan": "^1.9.9",
     "@types/supertest": "^6.0.2",
     "@types/uuid": "^10.0.0",
+    "socket.io-client": "^4.8.4",
     "supertest": "^7.1.0",
     "tsx": "^4.19.4",
     "typescript": "^5.7.3",

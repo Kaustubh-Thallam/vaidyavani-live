@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
+import { formatPatientAge, formatShortOpToken, getCurrentStateWaitMinutes, isCarryoverVisit } from '@vaidyavani/shared';
 import { AppLayout } from '../components/AppLayout';
 import { Card, CardTitle } from '../components/Card';
 import { StatCard } from '../components/StatCard';
@@ -14,8 +15,8 @@ import { toast } from '../components/Toast';
 import { GuidedDemoRunner } from '../features/GuidedDemoRunner';
 import { useAuthStore } from '../lib/auth-store';
 import { useSocketQueue } from '../hooks/useSocketQueue';
-import { getPipeline, getInsights, resetDemoData } from '../lib/api-actions';
-import { Users, Clock, Stethoscope, AlertTriangle, Activity, User, RotateCcw, Sparkles, Tv, Zap } from 'lucide-react';
+import { getPipeline, getInsights, getQueueHealth, refreshDemoTimestamps, resetDemoData, triggerChaosDay } from '../lib/api-actions';
+import { Users, Clock, Stethoscope, AlertTriangle, Activity, User, RotateCcw, Sparkles, Tv, Zap, RefreshCw, Flame, BellRing, UserCheck } from 'lucide-react';
 
 const STATE_ORDER = ['REGISTERED', 'TRIAGED', 'WITH_DOCTOR', 'LAB_PENDING', 'DOCTOR_REVIEW', 'PHARMACY', 'BILLING', 'COMPLETED'];
 
@@ -48,6 +49,7 @@ export function OverviewPage() {
   const queryClient = useQueryClient();
   const { recentVisitId } = useSocketQueue();
   const [wisprGuideOpen, setWisprGuideOpen] = useState(false);
+  const [telemetryMode, setTelemetryMode] = useState<'live' | 'all'>('live');
   const greeting = getGreeting();
 
   const pipelineQ = useQuery({
@@ -57,10 +59,34 @@ export function OverviewPage() {
   });
 
   const insightsQ = useQuery({
-    queryKey: ['overview-voice-insights'],
-    queryFn: () => getInsights() as Promise<any>,
+    queryKey: ['overview-voice-insights', telemetryMode],
+    queryFn: () => getInsights({ telemetry: telemetryMode }) as Promise<any>,
     enabled: user?.role === 'admin',
     refetchInterval: 20000,
+  });
+
+  const healthQ = useQuery({
+    queryKey: ['queue-health'],
+    queryFn: getQueueHealth,
+    refetchInterval: 8000,
+  });
+
+  const chaosMut = useMutation({
+    mutationFn: triggerChaosDay,
+    onSuccess: (res) => {
+      toast.warning(`Chaos Day injected: ${res.emergencyShortToken} P1 Emergency + ${res.doctorDelayMinutes}m delay (${res.affectedWaitingCount} trackers shifted).`);
+      queryClient.invalidateQueries();
+    },
+    onError: (err: any) => toast.error(err.message || 'Chaos Day demo trigger failed.'),
+  });
+
+  const refreshTsMut = useMutation({
+    mutationFn: refreshDemoTimestamps,
+    onSuccess: (res) => {
+      toast.success(`Refreshed timestamps for ${res.updatedVisits} demo visits and ${res.updatedVoiceEvents} voice events.`);
+      queryClient.invalidateQueries();
+    },
+    onError: (err: any) => toast.error(err.message || 'Timestamp refresh failed.'),
   });
 
   const resetMut = useMutation({
@@ -72,12 +98,16 @@ export function OverviewPage() {
     onError: (err: any) => toast.error(err.message || 'Demo reset failed.'),
   });
 
+  const nowMs = Date.now();
   const pipeline = (pipelineQ.data || {}) as Record<string, any[]>;
   const allVisits = Object.values(pipeline).flat();
+  const carryoverVisits = allVisits.filter((v) => isCarryoverVisit(v, nowMs) && v.state !== 'COMPLETED' && v.state !== 'ABANDONED' && v.state !== 'NO_SHOW');
   const totalToday = allVisits.length;
   const completed = (pipeline['COMPLETED'] || []).length;
-  const inProgress = totalToday - completed - (pipeline['ABANDONED'] || []).length;
-  const criticalCount = allVisits.filter((v) => v.priority === 'CRITICAL').length;
+  const inProgress = totalToday - completed - (pipeline['ABANDONED'] || []).length - (pipeline['NO_SHOW'] || []).length;
+  const criticalCount = allVisits.filter(
+    (v) => v.priority === 'CRITICAL' || v.priorityLevel === 'P1' || v.priorityLevel === 'P2',
+  ).length;
   const activeStates = STATE_ORDER.filter((s) => s !== 'COMPLETED' && s !== 'ABANDONED');
 
   return (
@@ -101,16 +131,43 @@ export function OverviewPage() {
                   <Tv size={14} /> Open Lobby TV
                 </Link>
               </div>
-              <Button
-                size="sm"
-                variant="ghost"
-                loading={resetMut.isPending}
-                onClick={() => resetMut.mutate()}
-                icon={<RotateCcw size={14} />}
-              >
-                Reset demo data
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={refreshTsMut.isPending}
+                  onClick={() => refreshTsMut.mutate()}
+                  icon={<RefreshCw size={14} />}
+                >
+                  Refresh demo timestamps
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  loading={resetMut.isPending}
+                  onClick={() => resetMut.mutate()}
+                  icon={<RotateCcw size={14} />}
+                >
+                  Reset demo data
+                </Button>
+              </div>
             </div>
+            {carryoverVisits.length > 0 && (
+              <div className="mb-4 px-3.5 py-2.5 rounded-xl border border-amber/40 bg-amber/10 text-xs flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>{carryoverVisits.length}</strong> carryover visit{carryoverVisits.length === 1 ? '' : 's'} (&gt;24h old) in active queue.
+                </span>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  loading={refreshTsMut.isPending}
+                  onClick={() => refreshTsMut.mutate()}
+                  icon={<RefreshCw size={13} />}
+                >
+                  Refresh demo timestamps to now
+                </Button>
+              </div>
+            )}
           </div>
         )}
 
@@ -125,9 +182,40 @@ export function OverviewPage() {
                 <div className="flex items-center gap-2 flex-wrap">
                   <p className="font-display font-semibold text-base">Voice-First OPD · Wispr Flow</p>
                   <Badge variant="primary">Press W on any desk</Badge>
+                  {user?.role === 'admin' && (
+                    <div className="inline-flex rounded-lg border border-border dark:border-dark-border bg-white/70 dark:bg-dark-card p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setTelemetryMode('live')}
+                        className={`px-2 py-0.5 rounded-md font-medium ${
+                          telemetryMode === 'live'
+                            ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg'
+                            : 'text-ink/70 dark:text-dark-ink/70'
+                        }`}
+                      >
+                        Live clinic only
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTelemetryMode('all')}
+                        className={`px-2 py-0.5 rounded-md font-medium ${
+                          telemetryMode === 'all'
+                            ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg'
+                            : 'text-ink/70 dark:text-dark-ink/70'
+                        }`}
+                      >
+                        Include demo seed
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5">
                   Staff speak once in EN / HI / TE instead of manually filling 25+ OPD form fields across 6 hospital desks.
+                  {user?.role === 'admin' && insightsQ.data?.demoSeedCounts?.voiceEvents > 0 && telemetryMode === 'live' && (
+                    <span className="ml-1 text-ink/75 dark:text-dark-ink/75">
+                      (Excludes {insightsQ.data.demoSeedCounts.voiceEvents} seeded demo voice logs.)
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -192,6 +280,81 @@ export function OverviewPage() {
           />
         </div>
 
+        {/* Turn Tracker Queue Health Panel + Chaos Day Trigger */}
+        <Card padding="md" className="mb-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <CardTitle>Queue Health &amp; Turn Tracker Pulse</CardTitle>
+              {healthQ.data?.p1ActiveCount ? (
+                <Badge variant="danger">{healthQ.data.p1ActiveCount} P1 Emergency Active</Badge>
+              ) : (
+                <Badge variant="success">Normal Flow</Badge>
+              )}
+              {(healthQ.data?.idleConsults?.length || 0) > 0 && (
+                <Badge variant="warning">{healthQ.data!.idleConsults.length} consult &gt;25m</Badge>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {['admin', 'attendant', 'nurse', 'receptionist'].includes(user?.role || '') && (
+                <Link
+                  to="/attendant"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border dark:border-dark-border text-xs font-medium hover:border-primary/40"
+                >
+                  <UserCheck size={13} /> Floor Marshal
+                </Link>
+              )}
+              {user?.role === 'admin' && (
+                <>
+                  <Link
+                    to="/admin/outbox"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border dark:border-dark-border text-xs font-medium hover:border-primary/40"
+                  >
+                    <BellRing size={13} /> Outbox ({(healthQ.data?.outboxSummary?.delivered || 0) + (healthQ.data?.outboxSummary?.sent || 0)} sent)
+                  </Link>
+                  <Button
+                    size="sm"
+                    variant="danger"
+                    loading={chaosMut.isPending}
+                    onClick={() => chaosMut.mutate()}
+                    icon={<Flame size={13} />}
+                  >
+                    Chaos Day Demo
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Pre-doctor waiting</p>
+              <p className="font-display text-lg font-bold tabular-nums">{healthQ.data?.waitingCount ?? 0}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Oldest waiter</p>
+              <p className="font-display text-lg font-bold tabular-nums">{healthQ.data?.oldestWaitMinutes ?? 0}m</p>
+            </div>
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Stepped out (20m)</p>
+              <p className="font-display text-lg font-bold tabular-nums">{healthQ.data?.steppedOutCount ?? 0}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Bump locked (≥3)</p>
+              <p className="font-display text-lg font-bold tabular-nums">{healthQ.data?.bumpProtectedCount ?? 0}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Absent / No-show</p>
+              <p className="font-display text-lg font-bold tabular-nums">{healthQ.data?.noShowCount ?? 0}</p>
+            </div>
+            <div className="p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/50 dark:border-dark-border/50">
+              <p className="text-ink/75 dark:text-dark-ink/75">Cabin delays</p>
+              <p className="font-display text-lg font-bold tabular-nums">
+                {(healthQ.data?.doctors || []).filter((d) => d.runningLateMinutes >= 5).length}
+              </p>
+            </div>
+          </div>
+        </Card>
+
         <Card padding="lg">
           <div className="flex items-center justify-between mb-6">
             <CardTitle>Live pipeline</CardTitle>
@@ -228,7 +391,12 @@ export function OverviewPage() {
                       aria-label={`${STATE_LABELS[state]} visits`}
                       className="space-y-1.5 max-h-[400px] overflow-y-auto pr-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/40 rounded-lg"
                     >
-                      {visits.map((v: any) => (
+                      {visits.map((v: any) => {
+                        const shortToken = v.shortToken || formatShortOpToken(v.opNumber, v.dailyToken || v.patientId?.token);
+                        const ageLabel = formatPatientAge(v.patientId?.age, v.patientId?.ageMonths);
+                        const isCarryover = typeof v.isCarryover === 'boolean' ? v.isCarryover : isCarryoverVisit(v, nowMs);
+                        const waitMins = getCurrentStateWaitMinutes(v, nowMs);
+                        return (
                         <motion.div
                           key={v._id}
                           layout
@@ -238,30 +406,47 @@ export function OverviewPage() {
                           className={`p-2.5 rounded-xl bg-white dark:bg-dark-card border shadow-sm hover:shadow-md transition-all ${
                             recentVisitId === v._id
                               ? 'border-primary ring-2 ring-primary/30'
-                              : 'border-border/50 dark:border-dark-border/50'
+                              : isCarryover
+                                ? 'border-amber/60'
+                                : 'border-border/50 dark:border-dark-border/50'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-1">
                             <div className="min-w-0 flex-1">
-                              <p className="text-xs font-medium truncate">{v.patientId?.name || 'Unknown'}</p>
+                              <div className="flex items-center gap-1.5 mb-0.5">
+                                <span className="font-mono text-[10px] font-bold text-primary dark:text-dark-primary">
+                                  {shortToken}
+                                </span>
+                                <span className="text-[10px] text-ink/75 dark:text-dark-ink/75 tabular-nums">
+                                  {isCarryover ? '>24h' : `${waitMins}m`}
+                                </span>
+                              </div>
+                              <p
+                                title={v.patientId?.name || 'Unknown'}
+                                className="text-xs font-medium line-clamp-2 break-words"
+                              >
+                                {v.patientId?.name || 'Unknown'}
+                              </p>
                               <p className="text-[10px] text-ink/75 dark:text-dark-ink/75 mt-0.5">
-                                {v.patientId?.token} · {v.patientId?.age}y {v.patientId?.sex?.[0]?.toUpperCase()}
+                                {ageLabel} {v.patientId?.sex?.[0]?.toUpperCase()}
                               </p>
                             </div>
-                            {v.priority === 'CRITICAL' && (
+                            {(v.priority === 'CRITICAL' || v.priorityLevel === 'P1' || v.priorityLevel === 'P2') && (
                               <span className="flex-shrink-0 w-2 h-2 rounded-full bg-danger animate-pulse mt-1" title="Critical" />
                             )}
-                            {v.priority === 'URGENT' && (
+                            {(v.priority === 'URGENT' || v.priorityLevel === 'P3') && (
                               <span className="flex-shrink-0 w-2 h-2 rounded-full bg-amber mt-1" title="Urgent" />
                             )}
                           </div>
                           {v.assignedDoctor?.name && (
-                            <p className="text-[10px] text-primary dark:text-dark-primary mt-1 truncate">
+                            <p className="text-[10px] text-primary dark:text-dark-primary mt-1 break-words">
                               Dr. {v.assignedDoctor.name.split(' ').pop()}
+                              {v.assignedDoctor.roomNumber ? ` · ${v.assignedDoctor.roomNumber}` : ''}
                             </p>
                           )}
                         </motion.div>
-                      ))}
+                        );
+                      })}
                       {visits.length === 0 && (
                         <div className="py-4 text-center">
                           <p className="text-[10px] text-ink/75 dark:text-dark-ink/75">Empty</p>

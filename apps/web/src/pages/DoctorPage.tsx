@@ -1,12 +1,20 @@
 import { useState, useCallback, useMemo, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { Language } from '@vaidyavani/shared';
+import {
+  PRIORITY_LEVELS,
+  PRIORITY_META,
+  formatPatientAge,
+  formatShortOpToken,
+  normalizePriorityLevel,
+  type Language,
+  type PriorityLevel,
+} from '@vaidyavani/shared';
 import { AppLayout } from '../components/AppLayout';
 import { Card, CardTitle } from '../components/Card';
 import { Button } from '../components/Button';
 import { Input } from '../components/Input';
-import { Badge } from '../components/Badge';
+import { Badge, getPriorityBadgeInfo } from '../components/Badge';
 import { Tabs } from '../components/Tabs';
 import { FlagBanner, ClinicalDisclaimer } from '../components/FlagBanner';
 import { EmptyState } from '../components/EmptyState';
@@ -19,17 +27,34 @@ import { LowConfidenceGate } from '../components/LowConfidenceGate';
 import { QueuePatientItem } from '../components/QueuePatientItem';
 import { ConflictModal, isVersionConflictError } from '../components/ConflictModal';
 import { PrescriptionPrintView } from '../components/print/PrescriptionPrintView';
+import { GlassShatter } from '../motion';
 import { useAuthStore } from '../lib/auth-store';
 import { useVoiceFields } from '../hooks/useVoiceFields';
 import { handleDeskVoiceCommand } from '../lib/voice-commands';
 import {
   getQueue, getVitals, getConsultation, getLabResults, getPatientTimeline,
   saveConsultation, approveConsultation, listDrugs, listTemplates, createTemplate,
-  transitionVisit, undoVisitTransition, generateCareCardLink,
+  transitionVisit, undoVisitTransition, generateCareCardLink, updateVisitPriority,
+  callNextPatient, markPatientAbsent, recallVisit, setDoctorDelay,
 } from '../lib/api-actions';
-import { Stethoscope, Plus, Trash2, ShieldAlert, Printer, History, Repeat, BookmarkPlus, ChevronDown, ChevronUp } from 'lucide-react';
+import { Stethoscope, Plus, Trash2, ShieldAlert, Printer, History, Repeat, BookmarkPlus, ChevronDown, ChevronUp, UserX, BellRing, Clock, ArrowRight, MessageCircle } from 'lucide-react';
+import { DoctorCabinControlBar } from '../components/DoctorCabinControlBar';
+import { DoctorAiAdvisorCard } from '../components/DoctorAiAdvisorCard';
+import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
 
-interface Med { drugCode: string; name: string; doseMg: string; frequency: string; days: string; instructions: string }
+interface Med {
+  drugCode: string;
+  name: string;
+  doseMg: string;
+  frequency: string;
+  days: string;
+  instructions: string;
+  dosageForm?: string;
+  quantityPerDose?: string;
+  unit?: string;
+  foodRelation?: string;
+  strengthLabel?: string;
+}
 
 export function DoctorPage() {
   const queryClient = useQueryClient();
@@ -52,6 +77,10 @@ export function DoctorPage() {
   const [conflictOpen, setConflictOpen] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [templateName, setTemplateName] = useState('');
+  const [prioEditOpen, setPrioEditOpen] = useState(false);
+  const [nextPrioLevel, setNextPrioLevel] = useState<PriorityLevel>('P4');
+  const [prioReason, setPrioReason] = useState('');
+  const [waVisitId, setWaVisitId] = useState<string | null>(null);
   const vf = useVoiceFields();
 
   const triaged = useQuery({ queryKey: ['queue', 'TRIAGED'], queryFn: () => getQueue('TRIAGED'), refetchInterval: 5000 });
@@ -88,6 +117,35 @@ export function DoctorPage() {
   const drugList = (drugs.data || []) as any[];
   const templates = (templatesQ.data || []) as any[];
   const hasBlockingSafetyFlag = safetyWarnings.some((w: any) => w.severity === 'BLOCK');
+  const unverifiedSelectedDrugs = useMemo(() => {
+    const byCode = new Map(drugList.map((d: any) => [d.code, d]));
+    return meds
+      .map((m) => byCode.get(m.drugCode))
+      .filter((d: any) => Boolean(d) && (d.clinicalStatus || 'demo_unverified') !== 'verified');
+  }, [meds, drugList]);
+  const unverifiedDrugCodes = useMemo(
+    () => Array.from(new Set(unverifiedSelectedDrugs.map((d: any) => d.code))),
+    [unverifiedSelectedDrugs],
+  );
+
+  const priorityMutation = useMutation({
+    mutationFn: (vars: { visitId: string; priority: PriorityLevel; reason: string; version?: number }) =>
+      updateVisitPriority(vars.visitId, { priority: vars.priority, reason: vars.reason, version: vars.version }),
+    onSuccess: (updated: any) => {
+      setSelectedVisit((prev: any) => (prev ? { ...prev, ...updated, patientId: prev.patientId } : prev));
+      setPrioEditOpen(false);
+      setPrioReason('');
+      toast.success(`Priority updated to ${updated.priorityLevel || updated.priority}.`);
+      queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: (err: any) => {
+      if (isVersionConflictError(err)) {
+        setConflictOpen(true);
+        return;
+      }
+      toast.error(err.message || 'Could not update priority.');
+    },
+  });
 
   const saveMutation = useMutation({
     mutationFn: (data: any) => saveConsultation(data),
@@ -149,8 +207,54 @@ export function DoctorPage() {
     onError: (err: any) => toast.error(err.message || 'Could not save template.'),
   });
 
+  const callNextMut = useMutation({
+    mutationFn: () => callNextPatient(),
+    onSuccess: (res) => {
+      queryClient.invalidateQueries({ queryKey: ['queue'] });
+      if (res.empty || !res.visit) {
+        toast.info(res.message || 'No waiting triaged patients in queue.');
+        return;
+      }
+      toast.success(`Called ${res.visit.shortToken || 'next patient'} into cabin.`);
+      void selectPatient(res.visit);
+    },
+    onError: (err: any) => toast.error(err.message || 'Could not call next patient.'),
+  });
+
+  const absentMut = useMutation({
+    mutationFn: () => markPatientAbsent(selectedVisit._id, selectedVisit.version),
+    onSuccess: () => {
+      toast.info('Marked absent (NO_SHOW). Floor marshal can re-queue if patient returns.');
+      resetForm();
+      queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const recallMut = useMutation({
+    mutationFn: () => recallVisit(selectedVisit._id),
+    onSuccess: (res) => toast.success(`Recall ping sent for ${res.shortToken}.`),
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const delayMut = useMutation({
+    mutationFn: (delayMinutes: number) =>
+      setDoctorDelay({
+        delayMinutes,
+        reason: delayMinutes > 0 ? `${user?.roomNumber || 'Doctor'} running ~${delayMinutes}m behind schedule` : '',
+      }),
+    onSuccess: (res) => {
+      toast.info(res.delayMinutes > 0 ? `Broadcasted +${res.delayMinutes}m delay to trackers & lobby TV.` : 'Schedule delay cleared.');
+      queryClient.invalidateQueries({ queryKey: ['queue'] });
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
   async function selectPatient(visit: any) {
     setSelectedVisit(visit);
+    setPrioEditOpen(false);
+    setPrioReason('');
+    setNextPrioLevel(normalizePriorityLevel(visit.priorityLevel || visit.priority));
     setSafetyWarnings([]);
     setOverrideReason('');
     setConsultationId(null);
@@ -194,12 +298,17 @@ export function DoctorPage() {
             frequency: m.frequency,
             days: String(m.days),
             instructions: m.instructions || '',
+            dosageForm: m.dosageForm || 'tablet',
+            quantityPerDose: m.quantityPerDose != null ? String(m.quantityPerDose) : '1',
+            unit: m.unit || 'tablet',
+            foodRelation: m.foodRelation || 'after_food',
+            strengthLabel: m.strengthLabel || '',
           })),
         );
         setLabOrders((existing.labOrders || []).map((l: any) => l.test));
         if (existing.followUpDays != null) setFollowUpDays(String(existing.followUpDays));
       }
-    } catch {}
+    } catch { /* consultation not yet started */ }
   }
 
   function resetForm() {
@@ -259,7 +368,23 @@ export function DoctorPage() {
     toast.success('Prior prescription copied to draft.');
   }
 
-  function addMed() { setMeds([...meds, { drugCode: '', name: '', doseMg: '', frequency: 'BD', days: '5', instructions: '' }]); }
+  function addMed() {
+    setMeds([
+      ...meds,
+      {
+        drugCode: '',
+        name: '',
+        doseMg: '',
+        frequency: 'BD',
+        days: '5',
+        instructions: '',
+        dosageForm: 'tablet',
+        quantityPerDose: '1',
+        unit: 'tablet',
+        foodRelation: 'after_food',
+      },
+    ]);
+  }
   function removeMed(i: number) {
     setMeds(meds.filter((_, idx) => idx !== i));
     vf.markEdited('medications');
@@ -271,7 +396,17 @@ export function DoctorPage() {
       complaint,
       diagnosis,
       medications: meds.filter((m) => m.drugCode).map((m) => ({
-        drugCode: m.drugCode, name: m.name, doseMg: Number(m.doseMg), frequency: m.frequency, days: Number(m.days), instructions: m.instructions || undefined,
+        drugCode: m.drugCode,
+        name: m.name,
+        doseMg: Number(m.doseMg),
+        frequency: m.frequency,
+        days: Number(m.days),
+        instructions: m.instructions || undefined,
+        dosageForm: m.dosageForm || undefined,
+        quantityPerDose: m.quantityPerDose ? Number(m.quantityPerDose) : undefined,
+        unit: m.unit || undefined,
+        foodRelation: m.foodRelation || undefined,
+        strengthLabel: m.strengthLabel || undefined,
       })),
       labOrders: labOrders.filter(Boolean).map((t) => ({ test: t })),
       followUpDays: followUpDays ? Number(followUpDays) : undefined,
@@ -370,7 +505,7 @@ export function DoctorPage() {
         const ran = await vf.triggerUndo();
         if (!ran) toast.info('Nothing recent to undo.');
       },
-      onNextPatient: () => { if (visibleQueue.length > 0) selectPatient(visibleQueue[0]); },
+      onNextPatient: () => { callNextMut.mutate(); },
     })) return;
 
     if (cmd.startsWith('remove:')) {
@@ -413,15 +548,57 @@ export function DoctorPage() {
   const labResultsData = labsQ.data || [];
 
   return (
-    <AppLayout title="Doctor workspace" subtitle="Consult, prescribe, review history, and approve">
-      <div className="no-print">
+    <AppLayout
+      title="Doctor workspace"
+      subtitle={`Consult, prescribe, review history, and approve${user?.roomNumber ? ` · ${user.roomNumber}` : ''}${user?.department ? ` (${user.department})` : ''}`}
+    >
+      <div className="no-print space-y-3">
         <ClinicalDisclaimer />
+        <DoctorCabinControlBar currentDoctorId={user?.id} />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
           {/* Left Queue */}
           <div className="lg:col-span-3 space-y-3">
-            <Card padding="sm" className="lg:sticky lg:top-20">
+            <Card padding="sm" className="lg:sticky lg:top-20 relative overflow-hidden">
+              <GlassShatter
+                triggerKey={allQueue.find((v) => v.priorityLevel === 'P1' || v.priority === 'CRITICAL')?._id || null}
+                tone="amber"
+              />
               <div className="p-2.5 space-y-2">
-                <CardTitle>Patient queue</CardTitle>
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle>Patient queue</CardTitle>
+                  <Button
+                    type="button"
+                    size="sm"
+                    loading={callNextMut.isPending}
+                    onClick={() => callNextMut.mutate()}
+                    icon={<ArrowRight size={13} />}
+                  >
+                    Call next
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-1 pt-0.5">
+                  <button
+                    type="button"
+                    onClick={() => delayMut.mutate(10)}
+                    className="px-2 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-medium hover:border-amber text-ink/80 dark:text-dark-ink/80"
+                  >
+                    +10m late
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => delayMut.mutate(15)}
+                    className="px-2 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-medium hover:border-amber text-ink/80 dark:text-dark-ink/80"
+                  >
+                    +15m late
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => delayMut.mutate(0)}
+                    className="px-2 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-medium hover:border-primary text-ink/80 dark:text-dark-ink/80"
+                  >
+                    On time
+                  </button>
+                </div>
                 <Tabs
                   layoutGroupId="doctor-queue-tabs"
                   active={queueTab}
@@ -473,17 +650,65 @@ export function DoctorPage() {
 
             {selectedVisit ? (
               <Card padding="lg">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <CardTitle>
-                      {selectedVisit.state === 'DOCTOR_REVIEW' ? 'Lab review' : 'Consultation'} — {selectedVisit.patientId?.name}
-                    </CardTitle>
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="break-words">
+                        {selectedVisit.state === 'DOCTOR_REVIEW' ? 'Lab review' : 'Consultation'} — {selectedVisit.patientId?.name}
+                      </CardTitle>
+                      {selectedVisit.patientId?.readingHelp && selectedVisit.patientId.readingHelp !== 'no' && (
+                        <Badge variant="info">Needs reading help</Badge>
+                      )}
+                    </div>
                     <p className="text-xs text-ink/70 dark:text-dark-ink/70 mt-0.5 font-mono">
-                      Token: {selectedVisit.dailyToken || selectedVisit.patientId?.token}
-                      {selectedVisit.patientId?.uhid ? ` · UHID: ${selectedVisit.patientId.uhid}` : ''}
+                      {selectedVisit.shortToken || formatShortOpToken(selectedVisit.opNumber, selectedVisit.dailyToken || selectedVisit.patientId?.token)}
+                      {' · '}
+                      {selectedVisit.dailyToken || selectedVisit.patientId?.token}
+                      {selectedVisit.patientId?.uhid ? ` · ${selectedVisit.patientId.uhid}` : ''}
+                      {' · '}
+                      {formatPatientAge(selectedVisit.patientId?.age, selectedVisit.patientId?.ageMonths)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setPrioEditOpen((o) => !o)}
+                      title="Adjust triage priority"
+                      className="inline-flex items-center"
+                    >
+                      <Badge variant={getPriorityBadgeInfo(selectedVisit.priority, selectedVisit.priorityLevel).variant} dot>
+                        {getPriorityBadgeInfo(selectedVisit.priority, selectedVisit.priorityLevel).label}
+                      </Badge>
+                    </button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      loading={recallMut.isPending}
+                      icon={<BellRing size={14} />}
+                      onClick={() => recallMut.mutate()}
+                    >
+                      Recall
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      icon={<MessageCircle size={14} />}
+                      onClick={() => setWaVisitId(selectedVisit._id)}
+                    >
+                      WhatsApp
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      loading={absentMut.isPending}
+                      icon={<UserX size={14} />}
+                      onClick={() => absentMut.mutate()}
+                    >
+                      Absent
+                    </Button>
                     <Button
                       type="button"
                       size="sm"
@@ -498,6 +723,83 @@ export function DoctorPage() {
                     </Button>
                   </div>
                 </div>
+
+                {/* 25m Idle Consult Watchdog & Concise Pre-Brief Strip */}
+                {selectedVisit.state === 'WITH_DOCTOR' &&
+                  selectedVisit.timestamps?.WITH_DOCTOR &&
+                  (Date.now() - new Date(selectedVisit.timestamps.WITH_DOCTOR).getTime()) >= 25 * 60_000 && (
+                    <div className="mt-3 px-3.5 py-2 rounded-xl border border-amber/50 bg-amber/15 text-xs flex items-center gap-2">
+                      <Clock size={14} className="shrink-0 text-amber-800 dark:text-amber-300" />
+                      <span>
+                        Consultation open for{' '}
+                        <strong>{Math.round((Date.now() - new Date(selectedVisit.timestamps.WITH_DOCTOR).getTime()) / 60_000)}m</strong>{' '}
+                        — approve &amp; advance or update cabin delay if running long.
+                      </span>
+                    </div>
+                  )}
+
+                <div className="mt-3 p-3 rounded-xl bg-cream/70 dark:bg-dark-bg border border-border/60 dark:border-dark-border/60 text-xs grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Pre-brief Vitals:</span>{' '}
+                    <span>
+                      {vitalsData
+                        ? `BP ${vitalsData.systolic ?? '—'}/${vitalsData.diastolic ?? '—'}, SpO2 ${vitalsData.spo2 ?? '—'}%, Temp ${vitalsData.temperatureF ?? '—'}°F`
+                        : 'Pending'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Allergies:</span>{' '}
+                    <span className={selectedVisit.patientId?.allergies?.length ? 'font-bold text-danger-dark dark:text-red-300' : ''}>
+                      {selectedVisit.patientId?.allergies?.length ? selectedVisit.patientId.allergies.join(', ') : 'None known'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Prior Dx / Waited:</span>{' '}
+                    <span>
+                      {priorHistory[0]?.consultation?.diagnosis || 'First visit'} · {selectedVisit.waitMinutes ?? 0}m
+                    </span>
+                  </div>
+                </div>
+
+                {prioEditOpen && (
+                  <div className="mt-3 p-3 rounded-xl border border-border dark:border-dark-border bg-ink/[0.02] dark:bg-dark-ink/[0.03] flex flex-wrap items-end gap-2">
+                    <div className="flex-1 min-w-[160px]">
+                      <label htmlFor="doc-prio-select" className="block text-xs font-medium mb-1">Confirm/change priority</label>
+                      <select
+                        id="doc-prio-select"
+                        value={nextPrioLevel}
+                        onChange={(e) => setNextPrioLevel(e.target.value as PriorityLevel)}
+                        className="w-full px-2.5 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-xs min-h-[38px]"
+                      >
+                        {PRIORITY_LEVELS.map((lvl) => (
+                          <option key={lvl} value={lvl}>{lvl} · {PRIORITY_META[lvl].label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex-1 min-w-[180px]">
+                      <Input
+                        label="Clinical reason"
+                        placeholder="Reason (min 3 chars)"
+                        value={prioReason}
+                        onChange={(e) => setPrioReason(e.target.value)}
+                      />
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      loading={priorityMutation.isPending}
+                      disabled={prioReason.trim().length < 3}
+                      onClick={() => priorityMutation.mutate({
+                        visitId: selectedVisit._id,
+                        priority: nextPrioLevel,
+                        reason: prioReason.trim(),
+                        version: selectedVisit.version,
+                      })}
+                    >
+                      Confirm priority
+                    </Button>
+                  </div>
+                )}
 
                 {/* 1-Click Order Templates Bar */}
                 <div className="mt-4 pt-3 border-t border-border/60 dark:border-dark-border/60">
@@ -531,7 +833,11 @@ export function DoctorPage() {
                 </div>
 
                 {safetyWarnings.length > 0 && (
-                  <div className="mt-3 space-y-2">
+                  <div className="mt-3 space-y-2 relative overflow-hidden rounded-xl">
+                    <GlassShatter
+                      triggerKey={hasBlockingSafetyFlag ? safetyWarnings.map((w: any) => w.rule).join('|') : null}
+                      tone="danger"
+                    />
                     {safetyWarnings.map((w: any, i: number) => (
                       <FlagBanner key={i} variant={w.severity === 'BLOCK' ? 'danger' : 'warning'}>{w.message}</FlagBanner>
                     ))}
@@ -562,6 +868,43 @@ export function DoctorPage() {
                   </div>
                 )}
 
+                <div className="mt-4">
+                  <DoctorAiAdvisorCard
+                    visitId={selectedVisit._id}
+                    complaint={complaint}
+                    onApplyDiagnosis={(dx) => {
+                      setDiagnosis(dx);
+                      vf.markEdited('diagnosis');
+                      toast.success(`Applied suggested diagnosis: ${dx}`);
+                    }}
+                    onApplyLabs={(labs) => {
+                      setLabOrders((prev) => Array.from(new Set([...prev.filter(Boolean), ...labs])));
+                      vf.markEdited('labOrders');
+                      toast.success(`Applied ${labs.length} suggested lab order(s).`);
+                    }}
+                    onApplyMedications={(suggestedMeds) => {
+                      const mapped: Med[] = suggestedMeds.map((m) => ({
+                        drugCode: m.drugCode,
+                        name: m.name,
+                        doseMg: String(m.doseMg || 500),
+                        frequency: m.frequency || '1-0-1',
+                        days: String(m.days || 3),
+                        instructions: m.instructions || '',
+                        dosageForm: m.dosageForm || 'tablet',
+                        quantityPerDose: m.quantityPerDose != null ? String(m.quantityPerDose) : '1',
+                        unit: m.unit || 'tablet',
+                        foodRelation: m.foodRelation || 'after_food',
+                      }));
+                      setMeds((prev) => {
+                        const existingCodes = new Set(prev.map((x) => x.drugCode));
+                        return [...prev, ...mapped.filter((x) => !existingCodes.has(x.drugCode))];
+                      });
+                      vf.markEdited('medications');
+                      toast.success(`Added ${mapped.length} allergy-filtered medication(s).`);
+                    }}
+                  />
+                </div>
+
                 <form onSubmit={handleSave} className="mt-4 space-y-4">
                   <FieldRow label="Complaint" field="complaint" value={complaint} onChange={setComplaint}
                     confidence={vf.confidence.complaint} isAiFilled={vf.aiFilled.complaint} onEdited={vf.markEdited}
@@ -575,28 +918,114 @@ export function DoctorPage() {
                       <label className="text-sm font-medium">Medications</label>
                       <Button type="button" variant="ghost" size="sm" icon={<Plus size={14} />} onClick={addMed}>Add</Button>
                     </div>
-                    {meds.map((m, i) => (
-                      <div key={i} className="flex flex-wrap sm:flex-nowrap gap-1.5 mb-2 items-center">
-                        <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[135px]">
-                          <select aria-label="Medication drug" value={m.drugCode} onChange={(e) => {
-                            const d = drugList.find((d: any) => d.code === e.target.value);
-                            const updated = [...meds]; updated[i] = { ...m, drugCode: e.target.value, name: d?.name || '' }; setMeds(updated);
-                            vf.markEdited('medications');
-                          }} className="w-full px-2.5 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm min-h-[44px]">
-                            <option value="">Select drug</option>
-                            {drugList.map((d: any) => <option key={d.code} value={d.code}>{d.name}</option>)}
+                    {unverifiedSelectedDrugs.length > 0 && (
+                      <FlagBanner variant="warning" title="Unverified rules" className="mb-2">
+                        {unverifiedSelectedDrugs.map((d: any) => d.name).join(', ')} — formulary safety thresholds are not yet hospital-verified. Confirm dose clinically or verify in Pharmacy / Settings.
+                      </FlagBanner>
+                    )}
+                    {meds.map((m, i) => {
+                      const drugObj = drugList.find((d: any) => d.code === m.drugCode);
+                      const isUnverified = Boolean(drugObj && (drugObj.clinicalStatus || 'demo_unverified') !== 'verified');
+                      return (
+                      <div key={i} className="rounded-xl border border-border/60 dark:border-dark-border/60 p-2 mb-2.5 bg-ink/[0.015] dark:bg-dark-ink/[0.02]">
+                        <div className="flex flex-wrap sm:flex-nowrap gap-1.5 items-center">
+                          <div className="w-full sm:w-auto sm:flex-1 sm:min-w-[135px]">
+                            <select aria-label="Medication drug" value={m.drugCode} onChange={(e) => {
+                              const d = drugList.find((d: any) => d.code === e.target.value);
+                              const updated = [...meds];
+                              updated[i] = {
+                                ...m,
+                                drugCode: e.target.value,
+                                name: d?.name || '',
+                                dosageForm: d?.dosageForm || m.dosageForm || 'tablet',
+                                unit: d?.unit || m.unit || 'tablet',
+                                strengthLabel: d?.strengthLabel || m.strengthLabel,
+                                quantityPerDose: d?.dosageForm === 'syrup' ? '5' : m.quantityPerDose || '1',
+                              };
+                              setMeds(updated);
+                              vf.markEdited('medications');
+                            }} className="w-full px-2.5 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm min-h-[44px]">
+                              <option value="">Select drug</option>
+                              {drugList.map((d: any) => (
+                                <option key={d.code} value={d.code}>
+                                  {d.name}{(d.clinicalStatus || 'demo_unverified') !== 'verified' ? ' [Unverified rules]' : ''}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          {isUnverified && (
+                            <Badge variant="warning" className="shrink-0 text-[10px]">Unverified rules</Badge>
+                          )}
+                          <div className="w-[74px] shrink-0"><input aria-label="Dose mg" type="number" placeholder="mg" value={m.doseMg} onChange={(e) => { const u = [...meds]; u[i] = { ...m, doseMg: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm text-center min-h-[44px]" /></div>
+                          <div className="w-[78px] shrink-0">
+                            <select aria-label="Frequency" value={m.frequency} onChange={(e) => { const u = [...meds]; u[i] = { ...m, frequency: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm min-h-[44px]">
+                              <option value="OD">OD</option><option value="BD">BD</option><option value="TDS">TDS</option><option value="QID">QID</option><option value="HS">HS</option><option value="SOS">SOS</option>
+                            </select>
+                          </div>
+                          <div className="w-[62px] shrink-0"><input aria-label="Duration days" type="number" placeholder="days" value={m.days} onChange={(e) => { const u = [...meds]; u[i] = { ...m, days: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm text-center min-h-[44px]" /></div>
+                          <div className="shrink-0"><Button type="button" variant="ghost" size="sm" aria-label="Remove medication" onClick={() => removeMed(i)}><Trash2 size={14} /></Button></div>
+                        </div>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                          <select
+                            aria-label="Dosage form"
+                            value={m.dosageForm || 'tablet'}
+                            onChange={(e) => {
+                              const form = e.target.value;
+                              const unitDefault = form === 'syrup' ? 'ml' : form === 'drops' ? 'drop' : form === 'inhaler' ? 'puff' : form === 'capsule' ? 'capsule' : 'tablet';
+                              const u = [...meds];
+                              u[i] = { ...m, dosageForm: form, unit: unitDefault };
+                              setMeds(u);
+                              vf.markEdited('medications');
+                            }}
+                            className="px-2 py-1 rounded-lg border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-xs min-h-[34px]"
+                          >
+                            <option value="tablet">Tablet</option>
+                            <option value="capsule">Capsule</option>
+                            <option value="syrup">Syrup (ml)</option>
+                            <option value="drops">Drops</option>
+                            <option value="inhaler">Inhaler (puffs)</option>
+                            <option value="cream">Cream</option>
+                            <option value="injection">Injection</option>
+                          </select>
+                          <label className="inline-flex items-center gap-1 text-ink/75 dark:text-dark-ink/75">
+                            <span>Qty/dose</span>
+                            <input
+                              aria-label="Quantity per dose"
+                              type="number"
+                              step="0.25"
+                              min="0.25"
+                              value={m.quantityPerDose ?? '1'}
+                              onChange={(e) => {
+                                const u = [...meds];
+                                u[i] = { ...m, quantityPerDose: e.target.value };
+                                setMeds(u);
+                                vf.markEdited('medications');
+                              }}
+                              className="w-16 px-1.5 py-1 rounded-lg border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-xs text-center min-h-[34px]"
+                            />
+                            <span>{m.unit || 'tablet'}</span>
+                          </label>
+                          <select
+                            aria-label="Food timing"
+                            value={m.foodRelation || 'after_food'}
+                            onChange={(e) => {
+                              const u = [...meds];
+                              u[i] = { ...m, foodRelation: e.target.value };
+                              setMeds(u);
+                              vf.markEdited('medications');
+                            }}
+                            className="px-2 py-1 rounded-lg border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-xs min-h-[34px]"
+                          >
+                            <option value="after_food">After food</option>
+                            <option value="before_food">Before food</option>
+                            <option value="with_food">With meal</option>
+                            <option value="empty_stomach">Empty stomach</option>
+                            <option value="anytime">Anytime</option>
                           </select>
                         </div>
-                        <div className="w-[74px] shrink-0"><input aria-label="Dose mg" type="number" placeholder="mg" value={m.doseMg} onChange={(e) => { const u = [...meds]; u[i] = { ...m, doseMg: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm text-center min-h-[44px]" /></div>
-                        <div className="w-[74px] shrink-0">
-                          <select aria-label="Frequency" value={m.frequency} onChange={(e) => { const u = [...meds]; u[i] = { ...m, frequency: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm min-h-[44px]">
-                            <option value="OD">OD</option><option value="BD">BD</option><option value="TDS">TDS</option><option value="QID">QID</option><option value="SOS">SOS</option>
-                          </select>
-                        </div>
-                        <div className="w-[62px] shrink-0"><input aria-label="Duration days" type="number" placeholder="days" value={m.days} onChange={(e) => { const u = [...meds]; u[i] = { ...m, days: e.target.value }; setMeds(u); vf.markEdited('medications'); }} className="w-full px-2 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm text-center min-h-[44px]" /></div>
-                        <div className="shrink-0"><Button type="button" variant="ghost" size="sm" aria-label="Remove medication" onClick={() => removeMed(i)}><Trash2 size={14} /></Button></div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
 
                   <FieldRow label="Lab orders (comma-separated)" field="labOrders" value={labOrders.join(', ')}
@@ -784,8 +1213,14 @@ export function DoctorPage() {
           followUpDays={followUpDays}
           doctorName={user?.name}
           careCardUrl={careCardUrl}
+          unverifiedDrugCodes={unverifiedDrugCodes}
         />
       )}
+      <WhatsAppThreadModal
+        open={Boolean(waVisitId)}
+        onClose={() => setWaVisitId(null)}
+        visitId={waVisitId || undefined}
+      />
     </AppLayout>
   );
 }

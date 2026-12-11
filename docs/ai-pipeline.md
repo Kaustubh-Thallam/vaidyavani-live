@@ -36,3 +36,9 @@ Before leaving the API server to any external LLM (`apps/api/src/ai/pii-redactor
 - Known patient name (when present) is replaced with `[PATIENT]`.
 - Clinical doses and vitals (`500 mg`, `120/80`, `98.6 degrees`, `5 days`, `10 tabs`) are intentionally preserved.
 
+## Local Ollama Clinical Advisor & Voice Agent (V2.1)
+
+- **Auto-Discovered Local Models**: `apps/api/src/ai/ollama-client.ts` probes `OLLAMA_BASE_URL` (default `http://127.0.0.1:11434`) with an 800ms cached check and lists downloaded models via `GET /api/v1/voice/ollama-models`.
+- **Doctor AI Clinical Advisor (`/clinical/ai-suggest` & `/clinical/ai-suggest/stream`)**: Streams differential diagnosis hints, lab orders, in-stock/allergy-filtered medication suggestions, and care advice via SSE when Ollama responds within timeout, falling back instantaneously to `buildDeterministicClinicalSuggestion()` (`apps/api/src/ai/clinical-advisor.ts`) whenever Ollama is offline or slow. Licensed physician review + deterministic `422 SAFETY_BLOCK` remain mandatory.
+- **Voice Calling Agent (`/booking/public/voice-turn`)**: Extracts Name, Mobile, Age, Symptoms & Verbal Consent in EN / HI / TE, recommends an available specialist (`recommendSpecialist` + `pickBestAvailableDoctor`), and auto-books a QR + Code128B Pass with WhatsApp notification.
+

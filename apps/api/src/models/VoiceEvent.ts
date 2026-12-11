@@ -16,6 +16,7 @@ export interface IVoiceEvent extends Document {
   inputSource?: VoiceInputSource;
   fieldsFilledCount?: number;
   estimatedTapsSaved?: number;
+  isDemoSeed?: boolean;
   userId: Types.ObjectId;
   hospitalId: Types.ObjectId;
   createdAt: Date;
@@ -36,6 +37,7 @@ const voiceEventSchema = new Schema<IVoiceEvent>(
     inputSource: { type: String, enum: ['wispr_flow', 'browser_stt', 'server_stt', 'typed_transcript'] },
     fieldsFilledCount: { type: Number, min: 0 },
     estimatedTapsSaved: { type: Number, min: 0 },
+    isDemoSeed: { type: Boolean, default: false },
     userId: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     hospitalId: { type: Schema.Types.ObjectId, ref: 'Hospital', required: true, index: true },
   },

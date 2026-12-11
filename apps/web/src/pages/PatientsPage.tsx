@@ -1,6 +1,7 @@
 import { useState, useEffect, type FormEvent } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { formatPatientAge } from '@vaidyavani/shared';
 import { AppLayout } from '../components/AppLayout';
 import { Card, CardTitle } from '../components/Card';
 import { Button } from '../components/Button';
@@ -20,6 +21,7 @@ import {
   Search, FileText, Download, ExternalLink, Send, ShieldCheck,
   Trash2, Link2, Code2, Copy,
 } from 'lucide-react';
+import { BookFlip } from '../motion';
 
 export function PatientsPage() {
   const { id: routePatientId } = useParams();
@@ -171,12 +173,12 @@ export function PatientsPage() {
                       selectedId === p._id ? 'bg-primary/10 border border-primary/30' : 'hover:bg-ink/5 dark:hover:bg-dark-ink/5'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="text-sm font-semibold truncate">{p.name}</p>
-                      <Badge variant="default">{p.token}</Badge>
+                    <div className="flex items-start justify-between gap-2">
+                      <p title={p.name} className="text-sm font-semibold line-clamp-2 break-words">{p.name}</p>
+                      <Badge variant="default" className="shrink-0">{p.token}</Badge>
                     </div>
                     <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5">
-                      {p.age}y {p.sex}{p.abhaId ? ` · ABHA: ${p.abhaId}` : ''}
+                      {formatPatientAge(p.age, p.ageMonths)} {p.sex}{p.abhaId ? ` · ABHA: ${p.abhaId}` : ''}
                     </p>
                   </button>
                 ))}
@@ -224,9 +226,22 @@ export function PatientsPage() {
                       )}
                     </div>
                     <p className="text-sm text-ink/75 dark:text-dark-ink/75 mt-1">
-                      {record.patient.age} years · {record.patient.sex} · Lang: {record.patient.preferredLanguage?.toUpperCase()}
+                      {formatPatientAge(record.patient.age, record.patient.ageMonths)} · {record.patient.sex} · Lang: {record.patient.preferredLanguage?.toUpperCase()}
                       {record.patient.phone ? ` · ${record.patient.phone}` : ''}
                     </p>
+                    {(record.patient.readingHelp && record.patient.readingHelp !== 'no') || record.patient.caregiver?.name ? (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        {record.patient.readingHelp && record.patient.readingHelp !== 'no' && (
+                          <Badge variant="info">Needs reading help</Badge>
+                        )}
+                        {record.patient.caregiver?.name && (
+                          <Badge variant="default">
+                            Caregiver: {record.patient.caregiver.name}
+                            {record.patient.caregiver.relationship ? ` (${record.patient.caregiver.relationship})` : ''}
+                          </Badge>
+                        )}
+                      </div>
+                    ) : null}
                   </div>
 
                   {isAdmin && (
@@ -276,69 +291,75 @@ export function PatientsPage() {
                 </div>
               </Card>
 
-              {/* Visit Timeline */}
+              {/* Visit Timeline ("Flip through past visits" via BookFlip) */}
               <div className="space-y-3">
                 <h3 className="font-display font-bold text-lg">Visit Timeline ({record.timeline.length})</h3>
                 {record.timeline.length === 0 ? (
                   <Card padding="md"><p className="text-sm text-ink/75 dark:text-dark-ink/75">No OPD visits recorded yet.</p></Card>
                 ) : (
-                  record.timeline.map((item: any) => (
-                    <Card key={item.visit._id} padding="md" className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
-                          <Badge variant={item.visit.state === 'COMPLETED' ? 'success' : item.visit.state === 'ABANDONED' ? 'danger' : 'primary'}>
-                            {item.visit.state}
-                          </Badge>
-                          <Badge variant={item.visit.priority === 'CRITICAL' ? 'critical' : item.visit.priority === 'URGENT' ? 'urgent' : 'routine'} dot>
-                            {item.visit.priority}
-                          </Badge>
-                          <span className="text-xs text-ink/75 dark:text-dark-ink/75">
-                            {new Date(item.visit.createdAt).toLocaleString()}
-                          </span>
-                        </div>
+                  <BookFlip
+                    label="Patient visit history"
+                    defaultMode="vertical"
+                    pages={record.timeline.map((item: any, idx: number) => ({
+                      id: item.visit._id,
+                      title: `Visit ${idx + 1} · ${item.visit.state}`,
+                      subtitle: new Date(item.visit.createdAt).toLocaleString(),
+                      badge: item.visit.priorityLevel || item.visit.priority,
+                      content: (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <Badge variant={item.visit.state === 'COMPLETED' ? 'success' : item.visit.state === 'ABANDONED' ? 'danger' : 'primary'}>
+                                {item.visit.state}
+                              </Badge>
+                              <Badge variant={item.visit.priority === 'CRITICAL' ? 'critical' : item.visit.priority === 'URGENT' ? 'urgent' : 'routine'} dot>
+                                {item.visit.priority}
+                              </Badge>
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                              <Button size="sm" variant="secondary" icon={<Code2 size={14} />} onClick={() => handleViewFhir(item.visit._id)}>
+                                FHIR R4 Bundle
+                              </Button>
+                              <Button size="sm" variant="secondary" icon={<ExternalLink size={14} />} onClick={() => handleOpenCareCard(item.visit._id)}>
+                                Care Card
+                              </Button>
+                              <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={() => handleSendCareCard(item.visit._id)}>
+                                Send (Simulated)
+                              </Button>
+                            </div>
+                          </div>
 
-                        <div className="flex flex-wrap gap-2">
-                          <Button size="sm" variant="secondary" icon={<Code2 size={14} />} onClick={() => handleViewFhir(item.visit._id)}>
-                            FHIR R4 Bundle
-                          </Button>
-                          <Button size="sm" variant="secondary" icon={<ExternalLink size={14} />} onClick={() => handleOpenCareCard(item.visit._id)}>
-                            Care Card
-                          </Button>
-                          <Button size="sm" variant="ghost" icon={<Send size={14} />} onClick={() => handleSendCareCard(item.visit._id)}>
-                            Send (Simulated)
-                          </Button>
-                        </div>
-                      </div>
+                          {item.consultation && (
+                            <div className="text-sm space-y-1 bg-ink/5 dark:bg-dark-ink/5 p-3 rounded-xl">
+                              <p><span className="font-medium">Complaint:</span> {item.consultation.complaint}</p>
+                              {item.consultation.diagnosis && <p><span className="font-medium">Diagnosis:</span> {item.consultation.diagnosis}</p>}
+                              {item.consultation.medications?.length > 0 && (
+                                <p>
+                                  <span className="font-medium">Medicines:</span>{' '}
+                                  {item.consultation.medications.map((m: any) => `${m.name} (${m.doseMg}mg ${m.frequency} × ${m.days}d)`).join(', ')}
+                                </p>
+                              )}
+                            </div>
+                          )}
 
-                      {item.consultation && (
-                        <div className="text-sm space-y-1 bg-ink/5 dark:bg-dark-ink/5 p-3 rounded-xl">
-                          <p><span className="font-medium">Complaint:</span> {item.consultation.complaint}</p>
-                          {item.consultation.diagnosis && <p><span className="font-medium">Diagnosis:</span> {item.consultation.diagnosis}</p>}
-                          {item.consultation.medications?.length > 0 && (
-                            <p>
-                              <span className="font-medium">Medicines:</span>{' '}
-                              {item.consultation.medications.map((m: any) => `${m.name} (${m.doseMg}mg ${m.frequency} × ${m.days}d)`).join(', ')}
+                          {item.vitals && (
+                            <p className="text-xs text-ink/75 dark:text-dark-ink/75">
+                              Vitals: {item.vitals.systolic ? `BP ${item.vitals.systolic}/${item.vitals.diastolic} mmHg · ` : ''}
+                              {item.vitals.pulse ? `Pulse ${item.vitals.pulse} bpm · ` : ''}
+                              {item.vitals.temperatureF ? `Temp ${item.vitals.temperatureF}°F · ` : ''}
+                              {item.vitals.spo2 ? `SpO2 ${item.vitals.spo2}%` : ''}
+                            </p>
+                          )}
+
+                          {item.labResults?.length > 0 && (
+                            <p className="text-xs text-ink/75 dark:text-dark-ink/75">
+                              Labs: {item.labResults.map((l: any) => `${l.test}: ${l.value} ${l.unit} (${l.flag})`).join(' · ')}
                             </p>
                           )}
                         </div>
-                      )}
-
-                      {item.vitals && (
-                        <p className="text-xs text-ink/75 dark:text-dark-ink/75">
-                          Vitals: {item.vitals.systolic ? `BP ${item.vitals.systolic}/${item.vitals.diastolic} mmHg · ` : ''}
-                          {item.vitals.pulse ? `Pulse ${item.vitals.pulse} bpm · ` : ''}
-                          {item.vitals.temperatureF ? `Temp ${item.vitals.temperatureF}°F · ` : ''}
-                          {item.vitals.spo2 ? `SpO2 ${item.vitals.spo2}%` : ''}
-                        </p>
-                      )}
-
-                      {item.labResults?.length > 0 && (
-                        <p className="text-xs text-ink/75 dark:text-dark-ink/75">
-                          Labs: {item.labResults.map((l: any) => `${l.test}: ${l.value} ${l.unit} (${l.flag})`).join(' · ')}
-                        </p>
-                      )}
-                    </Card>
-                  ))
+                      ),
+                    }))}
+                  />
                 )}
               </div>
             </>

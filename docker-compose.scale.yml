@@ -1,0 +1,50 @@
+# Multi-Instance Horizontal Scale Stack (Nginx Load Balancer + Redis + MongoDB + N×API Replicas)
+# Demonstrates production horizontal scaling with stateless Bearer/Cookie JWT + Socket.IO sticky/Redis adapter readiness.
+# Usage: docker compose -f docker-compose.scale.yml up --build --scale api=2
+
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - vv_scale_mongo:/data/db
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      MONGODB_URI: mongodb://mongo:27017/vaidyavani
+      REDIS_URL: redis://redis:6379
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-access-32-chars-minimum-secret}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:-change-me-refresh-32-chars-minimum-secret}
+      CSRF_SECRET: ${CSRF_SECRET:-change-me-csrf-32-chars-minimum-secret}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+    depends_on:
+      - mongo
+      - redis
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    volumes:
+      - ./nginx.scale.conf:/etc/nginx/conf.d/default.conf:ro
+
+volumes:
+  vv_scale_mongo:

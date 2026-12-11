@@ -271,7 +271,7 @@ export class ServerSpeechProvider implements ClientSpeechProvider {
 
   destroy(): void {
     if (this.recorder && this.recorder.state !== 'inactive') {
-      try { this.recorder.stop(); } catch {}
+      try { this.recorder.stop(); } catch { /* recorder already stopped */ }
     }
     this.releaseStream();
     this.recorder = null;

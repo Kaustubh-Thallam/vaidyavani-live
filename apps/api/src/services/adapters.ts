@@ -6,6 +6,7 @@
 import crypto from 'node:crypto';
 import { createError } from '../middleware/error-handler.js';
 import { env } from '../config/env.js';
+import { getPublicBaseUrl, isPublicHttpsUrl, type PublicOriginRequestLike } from './short-code.js';
 
 export type AdapterBadge = 'Simulated adapter' | 'Live HTTP adapter';
 
@@ -40,12 +41,22 @@ export interface SmsDispatchResult {
   message: string;
   sentAt: string;
   messageId: string;
+  mediaUrl?: string;
+}
+
+export interface SmsSendParams {
+  to: string;
+  message: string;
+  channel: 'sms' | 'whatsapp';
+  mediaUrl?: string;
+  templateId?: string;
+  language?: string;
 }
 
 export interface SmsWhatsAppAdapter {
   readonly isSimulated: boolean;
   readonly providerName: string;
-  send(params: { to: string; message: string; channel: 'sms' | 'whatsapp' }): Promise<SmsDispatchResult>;
+  send(params: SmsSendParams): Promise<SmsDispatchResult>;
 }
 
 export class SimulatedSmsWhatsAppAdapter implements SmsWhatsAppAdapter {
@@ -335,16 +346,406 @@ export class LivePspUpiAdapter implements UpiPaymentAdapter {
   }
 }
 
-export function createSmsAdapter(): SmsWhatsAppAdapter {
-  if (env.MESSAGING_PROVIDER !== 'simulated' && env.MESSAGING_WEBHOOK_URL && env.MESSAGING_API_KEY) {
-    return new HttpMessagingAdapter(
-      env.MESSAGING_PROVIDER,
-      env.MESSAGING_WEBHOOK_URL,
-      env.MESSAGING_API_KEY,
-      env.MESSAGING_SENDER_ID,
-    );
+function readEnv(key: keyof typeof env): string | undefined {
+  if (Object.prototype.hasOwnProperty.call(process.env, key)) {
+    const proc = process.env[key];
+    return typeof proc === 'string' && proc.trim().length > 0 ? proc.trim() : undefined;
+  }
+  const val = env[key];
+  return typeof val === 'string' && val.trim().length > 0 ? val.trim() : undefined;
+}
+
+export function normalizePhoneE164(phone: string): string {
+  const raw = String(phone || '').trim().replace(/^whatsapp:/i, '');
+  const digits = raw.replace(/\D/g, '');
+  if (raw.startsWith('+') && digits.length >= 10 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  if (digits.length === 10) {
+    return `+91${digits}`;
+  }
+  if (digits.length === 11 && digits.startsWith('0')) {
+    return `+91${digits.slice(1)}`;
+  }
+  if (digits.length >= 11 && digits.length <= 15) {
+    return `+${digits}`;
+  }
+  throw new Error(`Invalid recipient phone number: "${phone}"`);
+}
+
+export function normalizePhoneDigitsForMeta(phone: string): string {
+  return normalizePhoneE164(phone).slice(1);
+}
+
+/** Validates X-Twilio-Signature HMAC-SHA1 (handles reverse-proxy TLS termination cleanly). */
+export function verifyTwilioSignature(params: {
+  candidateUrls: string[];
+  body: Record<string, unknown>;
+  signature: string | undefined;
+  authToken: string;
+}): boolean {
+  if (!params.signature || !params.authToken) return false;
+  const sig = params.signature.trim();
+  const keys = Object.keys(params.body || {}).sort();
+  const suffix = keys.map((k) => `${k}${String(params.body[k] ?? '')}`).join('');
+
+  for (const baseUrl of params.candidateUrls) {
+    if (!baseUrl) continue;
+    const expected = crypto
+      .createHmac('sha1', params.authToken)
+      .update(`${baseUrl}${suffix}`, 'utf8')
+      .digest('base64');
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export class MetaWhatsAppCloudAdapter implements SmsWhatsAppAdapter {
+  readonly isSimulated = false;
+  readonly providerName = 'meta_whatsapp';
+
+  constructor(
+    private readonly accessToken: string,
+    private readonly phoneNumberId: string,
+    private readonly apiVersion = 'v21.0',
+    private readonly fallbackTemplateName?: string,
+  ) {}
+
+  private async postGraphMessage(payload: Record<string, unknown>): Promise<any> {
+    const endpoint = `https://graph.facebook.com/${this.apiVersion}/${this.phoneNumberId}/messages`;
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${this.accessToken}`,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const data = await res.json().catch(() => ({})) as any;
+    if (!res.ok) {
+      const code = data?.error?.code;
+      const errMsg = data?.error?.message || `Meta WhatsApp API returned ${res.status}`;
+      const error = new Error(errMsg) as Error & { metaErrorCode?: number; status?: number };
+      error.metaErrorCode = code;
+      error.status = res.status;
+      throw error;
+    }
+    return data;
+  }
+
+  async send(params: SmsSendParams): Promise<SmsDispatchResult> {
+    const sentAt = new Date().toISOString();
+    const toDigits = normalizePhoneDigitsForMeta(params.to);
+    const toE164 = `+${toDigits}`;
+    const hasPublicHttpsMedia = Boolean(params.mediaUrl && /^https:\/\//i.test(params.mediaUrl));
+
+    let responseData: any;
+    if (params.channel === 'whatsapp' && hasPublicHttpsMedia) {
+      try {
+        responseData = await this.postGraphMessage({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'image',
+          image: {
+            link: params.mediaUrl,
+            caption: params.message.slice(0, 1024),
+          },
+        });
+      } catch (err: any) {
+        // Fallback to plain text if Meta cannot fetch image media or needs template
+        if (err?.metaErrorCode === 131047 && this.fallbackTemplateName) {
+          responseData = await this.postGraphMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: toDigits,
+            type: 'template',
+            template: {
+              name: this.fallbackTemplateName,
+              language: { code: params.language === 'hi' ? 'hi' : params.language === 'te' ? 'te' : 'en_US' },
+            },
+          });
+        } else {
+          responseData = await this.postGraphMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: toDigits,
+            type: 'text',
+            text: { preview_url: true, body: params.message.slice(0, 4096) },
+          });
+        }
+      }
+    } else {
+      try {
+        responseData = await this.postGraphMessage({
+          messaging_product: 'whatsapp',
+          recipient_type: 'individual',
+          to: toDigits,
+          type: 'text',
+          text: { preview_url: true, body: params.message.slice(0, 4096) },
+        });
+      } catch (err: any) {
+        if (err?.metaErrorCode === 131047 && this.fallbackTemplateName) {
+          responseData = await this.postGraphMessage({
+            messaging_product: 'whatsapp',
+            recipient_type: 'individual',
+            to: toDigits,
+            type: 'template',
+            template: {
+              name: this.fallbackTemplateName,
+              language: { code: params.language === 'hi' ? 'hi' : params.language === 'te' ? 'te' : 'en_US' },
+            },
+          });
+        } else {
+          throw err;
+        }
+      }
+    }
+
+    const messageId =
+      responseData?.messages?.[0]?.id ||
+      `wamid.live_${crypto.randomBytes(6).toString('hex')}`;
+
+    return {
+      simulated: false,
+      badge: 'Live HTTP adapter',
+      provider: 'meta_whatsapp',
+      channel: params.channel,
+      to: toE164,
+      message: params.message,
+      sentAt,
+      messageId,
+      ...(hasPublicHttpsMedia ? { mediaUrl: params.mediaUrl } : {}),
+    };
+  }
+}
+
+export class TwilioMessagingAdapter implements SmsWhatsAppAdapter {
+  readonly isSimulated = false;
+  readonly providerName = 'twilio';
+
+  constructor(
+    private readonly accountSid: string,
+    private readonly authToken: string,
+    private readonly whatsappFrom?: string,
+    private readonly smsFrom?: string,
+  ) {}
+
+  async send(params: SmsSendParams): Promise<SmsDispatchResult> {
+    const sentAt = new Date().toISOString();
+    const toE164 = normalizePhoneE164(params.to);
+    const isWhatsApp = params.channel === 'whatsapp';
+    const rawFrom = isWhatsApp
+      ? (this.whatsappFrom || 'whatsapp:+14155238886')
+      : (this.smsFrom || this.whatsappFrom?.replace(/^whatsapp:/i, '') || '');
+
+    if (!rawFrom) {
+      throw new Error(`Twilio ${params.channel.toUpperCase()} sender number not configured.`);
+    }
+
+    const fromField = isWhatsApp
+      ? (rawFrom.startsWith('whatsapp:') ? rawFrom : `whatsapp:${normalizePhoneE164(rawFrom)}`)
+      : normalizePhoneE164(rawFrom);
+    const toField = isWhatsApp ? `whatsapp:${toE164}` : toE164;
+
+    const form = new URLSearchParams();
+    form.set('To', toField);
+    form.set('From', fromField);
+    form.set('Body', params.message.slice(0, 1600));
+
+    const hasPublicHttpsMedia = Boolean(params.mediaUrl && /^https:\/\//i.test(params.mediaUrl));
+    if (isWhatsApp && hasPublicHttpsMedia && params.mediaUrl) {
+      form.set('MediaUrl', params.mediaUrl);
+    }
+
+    const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${this.accountSid}/Messages.json`;
+    const basicAuth = Buffer.from(`${this.accountSid}:${this.authToken}`, 'utf8').toString('base64');
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${basicAuth}`,
+        'Content-Type': 'application/x-www-form-urlencoded',
+      },
+      body: form.toString(),
+      signal: AbortSignal.timeout(10_000),
+    });
+
+    const data = await res.json().catch(() => ({})) as any;
+    if (!res.ok) {
+      throw new Error(data?.message || `Twilio Messages API returned ${res.status}`);
+    }
+
+    return {
+      simulated: false,
+      badge: 'Live HTTP adapter',
+      provider: 'twilio',
+      channel: params.channel,
+      to: toE164,
+      message: params.message,
+      sentAt,
+      messageId: data?.sid || `SM_live_${crypto.randomBytes(6).toString('hex')}`,
+      ...(isWhatsApp && hasPublicHttpsMedia ? { mediaUrl: params.mediaUrl } : {}),
+    };
+  }
+}
+
+export async function placeTwilioVoiceCall(params: {
+  to: string;
+  webhookUrl: string;
+  statusCallbackUrl?: string;
+}): Promise<{ callSid: string; status: string; to: string; from: string; webhookUrl: string }> {
+  const accountSid = readEnv('TWILIO_ACCOUNT_SID');
+  const authToken = readEnv('TWILIO_AUTH_TOKEN');
+  const voiceFrom = readEnv('TWILIO_VOICE_FROM');
+  if (!accountSid || !authToken || !voiceFrom) {
+    throw new Error('Twilio Programmable Voice credentials (TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_VOICE_FROM) are not configured.');
+  }
+
+  const toE164 = normalizePhoneE164(params.to);
+  const fromE164 = normalizePhoneE164(voiceFrom);
+  const form = new URLSearchParams();
+  form.set('To', toE164);
+  form.set('From', fromE164);
+  form.set('Url', params.webhookUrl);
+  form.set('Method', 'POST');
+  if (params.statusCallbackUrl) {
+    form.set('StatusCallback', params.statusCallbackUrl);
+    form.set('StatusCallbackMethod', 'POST');
+  }
+
+  const endpoint = `https://api.twilio.com/2010-04-01/Accounts/${accountSid}/Calls.json`;
+  const basicAuth = Buffer.from(`${accountSid}:${authToken}`, 'utf8').toString('base64');
+  const res = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Basic ${basicAuth}`,
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: form.toString(),
+    signal: AbortSignal.timeout(10_000),
+  });
+  const data = await res.json().catch(() => ({})) as any;
+  if (!res.ok) {
+    throw new Error(data?.message || `Twilio Calls API returned ${res.status}`);
+  }
+
+  return {
+    callSid: data?.sid || `CA_live_${crypto.randomBytes(6).toString('hex')}`,
+    status: data?.status || 'queued',
+    to: toE164,
+    from: fromE164,
+    webhookUrl: params.webhookUrl,
+  };
+}
+
+export function resolveLiveSmsAdapter(): SmsWhatsAppAdapter {
+  if (process.env.NODE_ENV === 'test' && process.env.ALLOW_LIVE_ADAPTERS_IN_TEST !== 'true') {
+    return new SimulatedSmsWhatsAppAdapter();
+  }
+  const provider = readEnv('MESSAGING_PROVIDER') || 'simulated';
+  if (provider === 'meta_whatsapp') {
+    const token = readEnv('META_WA_ACCESS_TOKEN');
+    const phoneId = readEnv('META_WA_PHONE_NUMBER_ID');
+    if (token && phoneId) {
+      const metaAdapter = new MetaWhatsAppCloudAdapter(
+        token,
+        phoneId,
+        readEnv('META_WA_API_VERSION') || 'v21.0',
+        readEnv('META_WA_TEMPLATE_NAME'),
+      );
+      const sid = readEnv('TWILIO_ACCOUNT_SID');
+      const authTok = readEnv('TWILIO_AUTH_TOKEN');
+      const voiceFrom = readEnv('TWILIO_VOICE_FROM') || readEnv('MESSAGING_SENDER_ID');
+      if (!sid || !authTok || !voiceFrom) {
+        return metaAdapter;
+      }
+      const twilioFallback = new TwilioMessagingAdapter(
+        sid,
+        authTok,
+        readEnv('TWILIO_WHATSAPP_FROM'),
+        voiceFrom,
+      );
+      return {
+        isSimulated: false,
+        providerName: 'meta_whatsapp',
+        send(params: SmsSendParams) {
+          return params.channel === 'sms' ? twilioFallback.send(params) : metaAdapter.send(params);
+        },
+      };
+    }
+  }
+  if (provider === 'twilio') {
+    const sid = readEnv('TWILIO_ACCOUNT_SID');
+    const token = readEnv('TWILIO_AUTH_TOKEN');
+    if (sid && token) {
+      return new TwilioMessagingAdapter(
+        sid,
+        token,
+        readEnv('TWILIO_WHATSAPP_FROM'),
+        readEnv('TWILIO_VOICE_FROM') || readEnv('MESSAGING_SENDER_ID'),
+      );
+    }
+  }
+  if (provider === 'webhook') {
+    const url = readEnv('MESSAGING_WEBHOOK_URL');
+    const key = readEnv('MESSAGING_API_KEY');
+    if (url && key) {
+      return new HttpMessagingAdapter(provider, url, key, readEnv('MESSAGING_SENDER_ID'));
+    }
   }
   return new SimulatedSmsWhatsAppAdapter();
+}
+
+export function getLiveCommsReadiness(req?: PublicOriginRequestLike) {
+  const activeSms = resolveLiveSmsAdapter();
+  const publicBaseUrl = getPublicBaseUrl(req);
+  const isPublicHttps = isPublicHttpsUrl(publicBaseUrl);
+  const metaConfigured = Boolean(readEnv('META_WA_ACCESS_TOKEN') && readEnv('META_WA_PHONE_NUMBER_ID'));
+  const twilioMessagingConfigured = Boolean(
+    readEnv('TWILIO_ACCOUNT_SID') &&
+    readEnv('TWILIO_AUTH_TOKEN') &&
+    (readEnv('TWILIO_WHATSAPP_FROM') || readEnv('TWILIO_VOICE_FROM')),
+  );
+  const twilioVoiceConfigured = Boolean(
+    readEnv('TWILIO_ACCOUNT_SID') &&
+    readEnv('TWILIO_AUTH_TOKEN') &&
+    readEnv('TWILIO_VOICE_FROM'),
+  );
+
+  return {
+    activeMessagingProvider: activeSms.providerName,
+    messagingSimulated: activeSms.isSimulated,
+    metaConfigured,
+    twilioMessagingConfigured,
+    twilioVoiceConfigured,
+    publicBaseUrl,
+    isPublicHttps,
+    webhookUrls: {
+      twilioVoiceInbound: `${publicBaseUrl}/api/v1/webhooks/twilio/voice`,
+      twilioWhatsappInbound: `${publicBaseUrl}/api/v1/webhooks/twilio/whatsapp`,
+      metaWhatsappWebhook: `${publicBaseUrl}/api/v1/webhooks/meta-whatsapp`,
+    },
+  };
+}
+
+export function createSmsAdapter(): SmsWhatsAppAdapter {
+  return {
+    get isSimulated() {
+      return resolveLiveSmsAdapter().isSimulated;
+    },
+    get providerName() {
+      return resolveLiveSmsAdapter().providerName;
+    },
+    send(params: SmsSendParams) {
+      return resolveLiveSmsAdapter().send(params);
+    },
+  };
 }
 
 export function createAbhaAdapter(): AbhaAdapter {
@@ -361,6 +762,7 @@ export function createUpiAdapter(): UpiPaymentAdapter {
   return new SimulatedUpiAdapter();
 }
 
+export const simulatedSmsAdapter: SmsWhatsAppAdapter = new SimulatedSmsWhatsAppAdapter();
 export const smsAdapter: SmsWhatsAppAdapter = createSmsAdapter();
 export const abhaAdapter: AbhaAdapter = createAbhaAdapter();
 export const upiAdapter: UpiPaymentAdapter = createUpiAdapter();

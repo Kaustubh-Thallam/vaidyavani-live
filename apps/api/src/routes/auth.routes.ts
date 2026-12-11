@@ -10,6 +10,7 @@ router.get('/csrf', authController.csrf);
 
 // Public auth routes (exempt from CSRF for initial login)
 router.post('/login', authController.login);
+router.post('/mobile-login', authController.mobileLogin);
 
 // Protected auth routes
 router.post('/refresh', authController.refresh);

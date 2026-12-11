@@ -12,4 +12,5 @@ export { Drug, type IDrug } from './Drug.js';
 export { VoiceEvent, type IVoiceEvent } from './VoiceEvent.js';
 export { AuditLog, type IAuditLog } from './AuditLog.js';
 export { Notification, type INotification } from './Notification.js';
+export { Appointment, type IAppointment } from './Appointment.js';
 

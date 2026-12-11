@@ -100,7 +100,7 @@ export function BillingPage() {
     try {
       const link = await generateCareCardLink(visit._id).catch(() => null) as any;
       if (link?.url) setCareCardUrl(link.url);
-    } catch {}
+    } catch { /* optional pre-fetch */ }
 
     try {
       const bill = await getBill(visit._id) as any;
@@ -110,7 +110,7 @@ export function BillingPage() {
         if (bill.status === 'PAID') setSettled(true);
         return;
       }
-    } catch {}
+    } catch { /* fall through to tariff preview */ }
 
     try {
       const preview = await previewBill(visit._id) as BillPreviewResponse;
@@ -324,7 +324,7 @@ export function BillingPage() {
                                   try {
                                     const qr = await getBillUpiQr(existingBill._id);
                                     setUpiPayload(qr);
-                                  } catch {}
+                                  } catch { /* fallback to manual method */ }
                                 }
                               }}
                               className={`flex items-center gap-2 px-4 py-3 rounded-xl border text-sm font-medium transition-colors min-h-[44px] ${

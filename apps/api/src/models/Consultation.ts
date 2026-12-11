@@ -1,4 +1,5 @@
 import mongoose, { Schema, Document, Types } from 'mongoose';
+import { DOSAGE_FORMS, DOSAGE_UNITS, FOOD_RELATIONS, type DosageForm, type DosageUnit, type FoodRelation } from '@vaidyavani/shared';
 
 export interface IMedication {
   drugCode: string;
@@ -7,6 +8,12 @@ export interface IMedication {
   frequency: string;
   days: number;
   instructions?: string;
+  dosageForm?: DosageForm;
+  strengthLabel?: string;
+  quantityPerDose?: number;
+  unit?: DosageUnit;
+  foodRelation?: FoodRelation;
+  minimumGapHours?: number;
 }
 
 export interface ILabOrder {
@@ -39,6 +46,12 @@ const medicationSubSchema = new Schema(
     frequency: { type: String, required: true },
     days: { type: Number, required: true },
     instructions: { type: String },
+    dosageForm: { type: String, enum: DOSAGE_FORMS },
+    strengthLabel: { type: String, maxlength: 40 },
+    quantityPerDose: { type: Number, min: 0.1 },
+    unit: { type: String, enum: DOSAGE_UNITS },
+    foodRelation: { type: String, enum: FOOD_RELATIONS },
+    minimumGapHours: { type: Number, min: 1 },
   },
   { _id: false },
 );

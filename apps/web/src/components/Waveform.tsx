@@ -177,11 +177,16 @@ export function Waveform({
       animRef.current = requestAnimationFrame(drawHardwareFrame);
     };
 
+    const teardown = () => {
+      cancelled = true;
+      cleanupAudio();
+    };
+
     cleanupAudio();
 
     if (state === 'processing') {
       drawSyntheticFrame('processing');
-      return cleanupAudio;
+      return teardown;
     }
 
     if (state === 'listening') {
@@ -209,16 +214,16 @@ export function Waveform({
       } else {
         drawSyntheticFrame('listening');
       }
-      return cleanupAudio;
+      return teardown;
     }
 
     if (isWisprActive) {
       drawSyntheticFrame('wispr');
-      return cleanupAudio;
+      return teardown;
     }
 
     drawSyntheticFrame('idle');
-    return cleanupAudio;
+    return teardown;
   }, [state, shouldCaptureAudioStream, isWisprActive]);
 
   return (

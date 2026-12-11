@@ -5,9 +5,12 @@ import { env } from './config/env.js';
 import { setupSocketIO } from './sockets/index.js';
 import { Hospital } from './models/Hospital.js';
 import { seedHospitalData } from './seed/demo-data.js';
-import { runFollowUpReminders } from './services/followup-scheduler.js';
+import { startBackgroundWorkers } from './worker.js';
+import { logger, registerUncaughtErrorHooks } from './config/logger.js';
+import { syncTwilioWebhooksToBaseUrl } from './services/webhook-sync.js';
 
 async function main() {
+  registerUncaughtErrorHooks();
   await connectDB();
 
   // Optional out-of-the-box Docker demo auto-seed when database is empty
@@ -22,18 +25,31 @@ async function main() {
   const server = http.createServer(app);
   setupSocketIO(server);
 
-  if (env.NODE_ENV !== 'test') {
-    const timer = setInterval(() => {
-      runFollowUpReminders().catch((err) => console.error('Follow-up scheduler error:', err));
-    }, 15 * 60 * 1000);
-    timer.unref();
+  if (env.NODE_ENV !== 'test' && process.env.WORKER_INLINE !== 'false') {
+    startBackgroundWorkers();
   }
 
   server.listen(env.PORT, () => {
-    console.log(`🏥 VaidyaVani API running on http://localhost:${env.PORT}`);
-    console.log(`   Environment: ${env.NODE_ENV}`);
-    console.log(`   Health: http://localhost:${env.PORT}/api/v1/health`);
-    console.log(`   Socket.IO: enabled with cookie & displayToken auth`);
+    logger.info({
+      port: env.PORT,
+      env: env.NODE_ENV,
+      clinicEdgeMode: env.CLINIC_EDGE_MODE === 'true',
+      redisConfigured: Boolean(env.REDIS_URL),
+    }, 'VaidyaVani API started cleanly');
+
+    if (env.NODE_ENV !== 'test' && (process.env.AUTO_SYNC_TWILIO_WEBHOOKS ?? env.AUTO_SYNC_TWILIO_WEBHOOKS) === 'true') {
+      setImmediate(() => {
+        syncTwilioWebhooksToBaseUrl()
+          .then((syncRes) => {
+            if (syncRes.ok && !syncRes.skipped) {
+              logger.info({ voiceNumber: syncRes.voiceNumber, voiceUrl: syncRes.voiceUrl }, 'Auto-synced Twilio Voice webhooks');
+            }
+          })
+          .catch((err) => {
+            logger.warn({ err: err?.message }, 'Twilio webhook auto-sync skipped/failed');
+          });
+      });
+    }
   });
 }
 

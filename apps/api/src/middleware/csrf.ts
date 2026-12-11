@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { env } from '../config/env.js';
+import { shouldUseSecureCookies } from '../config/env.js';
 
 const CSRF_COOKIE_NAME = 'csrf_token';
 const CSRF_HEADER_NAME = 'x-csrf-token';
@@ -14,6 +14,12 @@ const CSRF_HEADER_NAME = 'x-csrf-token';
 export function csrfProtection(req: Request, res: Response, next: NextFunction): void {
   // Skip CSRF for safe methods
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
+    next();
+    return;
+  }
+
+  // Stateless Authorization: Bearer requests (e.g. mobile APK WebView) cannot be triggered by cross-site cookie CSRF
+  if (req.authViaBearer) {
     next();
     return;
   }
@@ -38,7 +44,7 @@ export function generateCsrfToken(req: Request, res: Response): void {
   const token = crypto.randomBytes(32).toString('hex');
   res.cookie(CSRF_COOKIE_NAME, token, {
     httpOnly: false, // JS must read this to set the header
-    secure: env.NODE_ENV === 'production',
+    secure: shouldUseSecureCookies(),
     sameSite: 'strict',
     maxAge: 24 * 60 * 60 * 1000, // 24h
     path: '/',

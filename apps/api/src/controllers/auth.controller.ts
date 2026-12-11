@@ -1,6 +1,7 @@
 import type { Request, Response, NextFunction } from 'express';
 import { LoginSchema } from '@vaidyavani/shared';
 import { User } from '../models/User.js';
+import { Hospital } from '../models/Hospital.js';
 import {
   comparePassword,
   generateAccessToken,
@@ -11,14 +12,29 @@ import {
 } from '../middleware/auth-utils.js';
 import { generateCsrfToken } from '../middleware/csrf.js';
 import { writeAudit } from '../services/audit.js';
-import { env } from '../config/env.js';
+import { shouldUseSecureCookies } from '../config/env.js';
+import { resolveHospitalFeatures } from '../utils/hospital-features.js';
 
-const COOKIE_OPTS_BASE = {
+function serializeAuthUser(user: any, hospital?: { settings?: any } | null) {
+  return {
+    id: user._id.toString(),
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    hospitalId: user.hospitalId.toString(),
+    roomNumber: user.roomNumber,
+    department: user.department,
+    branchCode: user.branchCode || 'MAIN',
+    hospitalFeatures: resolveHospitalFeatures(hospital?.settings),
+  };
+}
+
+const getCookieOptsBase = () => ({
   httpOnly: true,
-  secure: env.NODE_ENV === 'production',
+  secure: shouldUseSecureCookies(),
   sameSite: 'strict' as const,
   path: '/',
-};
+});
 
 export async function login(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -49,12 +65,13 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
     await user.save();
 
     // Set httpOnly cookies
+    const cookieBase = getCookieOptsBase();
     res.cookie('access_token', accessToken, {
-      ...COOKIE_OPTS_BASE,
+      ...cookieBase,
       maxAge: 15 * 60 * 1000, // 15 min
     });
     res.cookie('refresh_token', refreshToken, {
-      ...COOKIE_OPTS_BASE,
+      ...cookieBase,
       maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     });
 
@@ -69,19 +86,22 @@ export async function login(req: Request, res: Response, next: NextFunction): Pr
       hospitalId: user.hospitalId.toString(),
     });
 
-    res.json({
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        hospitalId: user.hospitalId.toString(),
-      },
-    });
+    const hospital = await Hospital.findById(user.hospitalId).select('settings.features').lean();
+
+    const payload: Record<string, unknown> = {
+      user: serializeAuthUser(user, hospital),
+    };
+    if (req.path === '/mobile-login' || req.originalUrl.endsWith('/mobile-login')) {
+      payload.accessToken = accessToken;
+    }
+
+    res.json(payload);
   } catch (err) {
     next(err);
   }
 }
+
+export const mobileLogin = login;
 
 export async function refresh(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -128,23 +148,20 @@ export async function refresh(req: Request, res: Response, next: NextFunction): 
     user.refreshTokenHash = await hashToken(newRefreshToken);
     await user.save();
 
+    const cookieBase = getCookieOptsBase();
     res.cookie('access_token', newAccessToken, {
-      ...COOKIE_OPTS_BASE,
+      ...cookieBase,
       maxAge: 15 * 60 * 1000,
     });
     res.cookie('refresh_token', newRefreshToken, {
-      ...COOKIE_OPTS_BASE,
+      ...cookieBase,
       maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
+    const hospital = await Hospital.findById(user.hospitalId).select('settings.features').lean();
+
     res.json({
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        hospitalId: user.hospitalId.toString(),
-      },
+      user: serializeAuthUser(user, hospital),
     });
   } catch (err) {
     next(err);
@@ -197,14 +214,10 @@ export async function me(req: Request, res: Response, next: NextFunction): Promi
       return;
     }
 
+    const hospital = await Hospital.findById(user.hospitalId).select('settings.features').lean();
+
     res.json({
-      user: {
-        id: user._id.toString(),
-        name: user.name,
-        email: user.email,
-        role: user.role,
-        hospitalId: user.hospitalId.toString(),
-      },
+      user: serializeAuthUser(user, hospital),
     });
   } catch (err) {
     next(err);

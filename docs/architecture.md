@@ -38,3 +38,9 @@ REGISTERED -> TRIAGED -> WITH_DOCTOR -> LAB_PENDING -> DOCTOR_REVIEW -> PHARMACY
 - Socket.IO authenticates cookies during the WebSocket handshake and subscribes sockets solely to server-derived rooms (`hospital:{hospitalId}` and `hospital:{hospitalId}:{role}`).
 - When browser connectivity drops, `apps/web/src/lib/offline-queue.ts` preserves intake/vitals drafts in IndexedDB (+ `localStorage` fallback) and retries safe queue submissions with exponential backoff on reconnect. Clinical prescription approvals are intentionally excluded from offline queuing.
 
+### 5. Pre-Arrival Booking, Edge Caching, Observability & Mobile APK (V2.1)
+
+- Pre-arrival QR & Voice Calling Agent bookings live in an isolated encrypted `Appointment` collection (`PENDING_CHECKIN -> BOOKED -> CHECKED_IN`) so off-site pre-registrations never skew live `VISIT_STATES` queue ETAs until Reception scans QR / Code128B barcode (protected by an atomic `409` double-scan lock).
+- Doctor Cabin controls (`AVAILABLE` / `ON_BREAK` / `STOPPED`), Triage Queue Broadcasts, Batch Queue Reassignment, Strip-to-Bag Mismatch Guard, and E2E WhatsApp Journey + Visual Medicine Card SVG render seamlessly alongside `/showcase` (read-only) and `/architecture`.
+- HTTP Brotli/Gzip compression, Redis/TTL caching (`apps/api/src/services/cache.ts`), immutable Vite asset headers, W3C `traceparent` + `Server-Timing` + optional OTLP flush (`apps/api/src/middleware/request-context.ts`), and `apps/mobile/vaidyavani-mobile.html` (stateless Bearer JWT mobile WebView client) support multi-instance horizontal scaling (`docker-compose.scale.yml`).
+

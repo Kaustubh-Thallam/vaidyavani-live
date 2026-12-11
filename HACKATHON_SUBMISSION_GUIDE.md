@@ -70,48 +70,41 @@
 
 **Requirements:** Public or Unlisted YouTube link, **3 minutes or less** (aim for **2:30–2:45**).
 
-### Ready-to-Record Shot-by-Shot Script (2m 45s)
-**Setup:** Open **Tab 1:** `http://localhost:4000` (or `:5173`), **Tab 2:** `/display?token=VV-DEMO-DISPLAY`, and have **Wispr Flow** active (or use the built-in 1-click EN / हिन्दी / తెలుగు Quick Voice Test chips).
+### Ready-to-Record Shot-by-Shot Script (Strict 2m 45s — Simple Wording)
+**Target pace:** Speak calmly (~2 words/sec). Total spoken length is ~320 words across **2m 45s**, leaving a safe **15-second cushion under 3:00**.  
+**Setup before hitting Record:**
+- **Tab 1:** `http://localhost:4000` (or `:5173`) on `/login`
+- **Tab 2:** `/display?token=VV-DEMO-DISPLAY`
+- Have **Wispr Flow** running (or just click the 1-click **EN / हिन्दी / తెలుగు Sample** chips inside Voice Console to stay fast and on time).
 
-- **0:00 – 0:20 — Hook & Architecture (`/login`):**
-  - Show `/login`, click **How Wispr Flow Powers VaidyaVani** briefly.
-  - Voiceover: *"In Indian outpatient clinics, staff spend minutes per patient typing and tapping across disconnected forms. With VaidyaVani and Wispr Flow, they speak once — in English, Hindi, or Telugu — to drive all 6 desks while keeping every clinical safety check deterministic."*
-  - Click **Admin** -> **Sign in**.
-- **0:20 – 0:55 — Reception with Wispr Flow (`/reception`):**
-  - Press **`W`** to arm Wispr Flow -> hold **Caps Lock** and speak (or click **EN Sample** / **हिन्दी Sample**):  
-    `"Rahul Sharma, age 42, male, phone 9876543210, allergic to penicillin, fever and headache for 3 days"`
-  - Highlight multi-field population, live **Extracted** entity pills, and **`X fields · Y taps saved`**.
-  - Submit **Register patient**, then type `"Rahul"` into **Full name** to flash 1-click **Returning Patient UHID** (`VV-XXXXXX`) matching.
-- **0:55 – 1:05 — Triage Auto-Priority (`/triage`):**
-  - Open **Triage**, pick Rahul, click **URGENT Sample** (`"BP 158 over 96, pulse 108, temp 101.6, SpO2 92, weight 72 kg"`), show **URGENT** auto-badge, click **Save vitals**.
-- **1:05 – 1:15 — Waiting Room Display (`/display`, 10 sec):**
-  - Switch to **Tab 2 (`/display`)**, point to **Now Serving** / **Next in Queue**, and toggle **Voice Callouts On**.
-  - Voiceover (~22 words): *"In the waiting room, patients see only their token and initial — zero private data — while live queue updates and voice callouts run in three languages."*
-- **1:15 – 1:55 — Doctor Safety Guard, Templates & A4 Print (`/doctor`):**
-  - Select Rahul (`TRIAGED -> WITH_DOCTOR`). Point out **Allergies: penicillin**, **Vitals**, and **Prior visits** history accordion.
-  - Add **Amoxicillin 500mg** -> hit **Save draft** -> demonstrate the **`422` Allergy BLOCK** (*allergic to penicillin class*).
-  - Clear/replace with **Acute Viral Fever** order template chip -> flash **Print A4 Rx** -> approve to Pharmacy.
-- **1:55 – 2:05 — Pharmacy FEFO & Billing Tariff (`/pharmacy` -> `/billing`, 10 sec):**
-  - In **Pharmacy**, point out **FEFO batch lot & near-expiry badge** -> click **Dispense**.
-  - In **Billing**, show authoritative hospital tariffs + simulated **UPI QR** -> settle payment -> open **Care Card**.
-- **2:05 – 2:15 — Care Card: Pictures & Listen Aloud (`/care-card`, 10 sec):**
-  - Switch **English / हिन्दी / తెలుగు**, tap **Large text**, point to **Morning / Afternoon / Night** icons, and tap **Listen aloud**.
-  - Voiceover (~22 words): *"Patients get a private QR Care Card in English, Hindi, or Telugu, showing clear morning, afternoon, and night icons plus tap-to-listen voice audio."*
-- **2:15 – 2:25 — Care Card: Voice Teach-Back & Calendar (`/care-card`, 10 sec):**
-  - Tap **Answer by Voice** (or select a **Quick check** timing button) to show green confirmation, then point to **Add to calendar (.ics)**.
-  - Voiceover (~22 words): *"They check they understood their dose using the quick voice Teach-Back quiz and save their follow-up date right to their phone calendar."*
-- **2:25 – 2:45 — ROI Metrics, Tamper-Evident Audit & Summary (`/insights`, `/admin/audit`):**
-  - Open **Insights** -> show **"Forms replaced by voice"** (taps & minutes saved) and EN/HI/TE voice accuracy metrics.
-  - Open **Audit log** -> click **Verify Integrity Chain** (`SHA-256 Chain Intact`). Wrap up cleanly.
-
-### Simple 10-Second Spoken Lines Cheat Sheet (Waiting Display & Care Card)
-> Keep ~20–24 simple words per 10 seconds at a calm speaking pace.
-
-| Timestamp | Screen | What to Click / Point At | Exact 10-Second Line (Simple Wording) |
-|---|---|---|---|
-| **1:05 – 1:15** | **Waiting Room Display** (`/display`) | Switch to Tab 2, point to **Now Serving** & **Next in Queue**, tap **Voice Callouts On** | *"In the waiting room, patients see only their token and initial — zero private details — while live updates and voice callouts play in three languages."* |
-| **2:05 – 2:15** | **Patient Care Card** (`/care-card` Top + Schedule) | Switch **English / हिन्दी / తెలుగు**, tap **Large text**, tap **Listen aloud** | *"Patients get a private QR Care Card in their own language, with clear morning, afternoon, and night pictures and one-tap voice reading."* |
-| **2:15 – 2:25** | **Patient Care Card** (`/care-card` Teach-Back + Calendar) | Tap **Answer by Voice** (or pick an option), show **Add to calendar (.ics)** | *"Before leaving, they confirm when to take medicines with the quick voice Teach-Back check and save their follow-up date to their calendar."* |
+- **0:00 – 0:20 (20s) — Login & Hook (`/login`):**
+  - **Click:** Flash **How Wispr Flow Powers VaidyaVani** (2s) -> close -> click **Admin** -> **Sign in**.
+  - **Say:** *"Hi, I'm showing VaidyaVani, a voice-first clinic app built with Wispr Flow. Instead of typing on six separate screens, clinic staff just speak once — in English, Hindi, or Telugu — and safety rules check every order."*
+- **0:20 – 0:50 (30s) — Reception Voice Intake (`/reception`):**
+  - **Click:** Open **Reception** -> press **`W`** + speak via **Caps Lock** (or tap **EN Sample** chip). Point to filled boxes + **`X fields · Y taps saved`**. Click **Register patient**, then type `"Rahul"` in **Full name** to flash the returning ID match.
+  - **Say:** *"At Reception, I just speak or tap a sample sentence once. Watch it fill name, age, phone, allergy, and fever symptoms automatically — saving multiple taps and clicks. When I register Rahul, he gets a daily token and QR code. Next time Rahul visits, typing his name brings up his ID in one click."*
+- **0:50 – 1:05 (15s) — Triage Auto-Urgency (`/triage`):**
+  - **Click:** Open **Triage** -> select Rahul -> tap **URGENT Sample** chip -> point at **URGENT** -> click **Record vitals and send to doctor**.
+  - **Say:** *"In Triage, one spoken line fills blood pressure, pulse, temperature, and oxygen. Because his oxygen is 92, VaidyaVani marks him Urgent automatically and moves him straight to the doctor."*
+- **1:05 – 1:15 (10s) — Waiting Room Display (`/display`):**
+  - **Click:** Switch to **Tab 2 (`/display`)** -> point to **Now Serving** & **Next in Queue** -> tap **Voice Callouts On**.
+  - **Say:** *"In the waiting room, patients see only their token and initial — zero private details — while live updates and voice callouts play in three languages."*
+- **1:15 – 1:50 (35s) — Doctor Safety Guard & Print (`/doctor`):**
+  - **Click:** Return to Tab 1 -> **Doctor** -> pick Rahul. Point to **Allergies: penicillin** & **Prior visits**. Add **Amoxicillin 500mg** -> click **Save draft** -> point at red block banner -> remove it -> click **Acute Viral Fever** template chip -> **Save draft** -> flash **Print A4 Rx** -> **Approve and send to pharmacy**.
+  - **Say:** *"At the Doctor desk, Rahul's allergy alert and past visits appear right on the side. If a doctor tries Amoxicillin by mistake, VaidyaVani blocks it right away because Rahul is allergic to penicillin. With one click on the Viral Fever template, the safe prescription is ready to print in A4 and goes straight to Pharmacy."*
+- **1:50 – 2:10 (20s) — Pharmacy & Billing QR (`/pharmacy` -> `/billing`):**
+  - **Click (10s):** Open **Pharmacy** -> pick Rahul -> point to Lot/Expiry badge -> **Dispense and send to billing**.
+  - **Click (10s):** Open **Billing** -> pick Rahul -> **Create bill** -> tap **UPI (Simulated)** -> **Settle bill** -> **Open Care Card**.
+  - **Say:** *"In Pharmacy, staff see the earliest expiry batch first and dispense with one click. At Billing, the fee schedule builds the total automatically, shows a UPI QR code, settles payment, and opens the patient Care Card."*
+- **2:10 – 2:20 (10s) — Care Card: Pictures & Listen Aloud (`/care-card`):**
+  - **Click:** Switch **English / हिन्दी / తెలుగు**, tap **Large text**, point to **Morning / Afternoon / Night** icons, tap **Listen aloud**.
+  - **Say:** *"Patients get a private QR Care Card in their own language, with clear morning, afternoon, and night pictures and one-tap voice reading."*
+- **2:20 – 2:30 (10s) — Care Card: Voice Teach-Back & Calendar (`/care-card`):**
+  - **Click:** Tap **Answer by Voice** (or select a **Quick check** timing button) and point to **Add to calendar (.ics)**.
+  - **Say:** *"Before leaving, they confirm when to take medicines with the quick voice Teach-Back check and save their follow-up date to their calendar."*
+- **2:30 – 2:45 (15s) — Insights, Audit Check & Close (`/insights` -> `/admin/audit`):**
+  - **Click:** Open **Insights** (point to **Forms replaced by voice**) -> open **Audit log** -> tap **Verify Integrity Chain** (`SHA-256 Chain Intact`).
+  - **Say:** *"Finally, Insights tracks taps and minutes saved per language, and the Audit Log verifies every record hasn't been changed. VaidyaVani is zero-key, Docker-ready, and built for Bharat clinics. Thank you!"*
 
 **YouTube Upload Check:** Visibility = **Unlisted** or **Public** (never Private); verify duration `<= 3:00` in an Incognito browser window.
 

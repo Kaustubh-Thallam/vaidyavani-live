@@ -1,3 +1,4 @@
+import { formatPatientAge, formatShortOpToken } from '@vaidyavani/shared';
 import { QrCodeSvg } from '../QrCodeSvg';
 
 export interface ThermalReceiptLine {
@@ -14,6 +15,7 @@ export interface ThermalReceiptViewProps {
     token?: string;
     uhid?: string;
     age?: number;
+    ageMonths?: number;
     sex?: string;
     phone?: string;
     allergies?: string[];
@@ -21,7 +23,11 @@ export interface ThermalReceiptViewProps {
   visit?: {
     _id?: string;
     dailyToken?: string;
+    opNumber?: number;
+    shortToken?: string;
+    trackerCode?: string;
     priority?: string;
+    priorityLevel?: string;
     complaint?: string;
     createdAt?: string;
   };
@@ -35,6 +41,10 @@ export interface ThermalReceiptViewProps {
   status?: string;
   paidAt?: string;
   careCardUrl?: string;
+  trackerUrl?: string;
+  medicineCode?: string;
+  medicineHubUrl?: string;
+  pinUnlockHint?: string;
 }
 
 export function ThermalReceiptView({
@@ -52,14 +62,27 @@ export function ThermalReceiptView({
   status,
   paidAt,
   careCardUrl,
+  trackerUrl,
+  medicineCode,
+  medicineHubUrl,
+  pinUnlockHint,
 }: ThermalReceiptViewProps) {
   const token = visit?.dailyToken || patient?.token || '—';
+  const shortToken = visit?.shortToken || formatShortOpToken(visit?.opNumber, token);
+  const ageLabel = formatPatientAge(patient?.age, patient?.ageMonths);
   const timestamp = paidAt || visit?.createdAt || new Date().toISOString();
   const fullCareCardUrl =
     careCardUrl && typeof window !== 'undefined'
       ? careCardUrl.startsWith('http')
         ? careCardUrl
         : `${window.location.origin}${careCardUrl}`
+      : '';
+  const resolvedTracker = trackerUrl || (visit?.trackerCode ? `/t/${visit.trackerCode}` : '');
+  const fullTrackerUrl =
+    resolvedTracker && typeof window !== 'undefined'
+      ? resolvedTracker.startsWith('http')
+        ? resolvedTracker
+        : `${window.location.origin}${resolvedTracker}`
       : '';
 
   return (
@@ -79,9 +102,13 @@ export function ThermalReceiptView({
       </div>
 
       <div className="space-y-0.5 border-b border-dashed border-black pb-2 mb-2">
-        <div className="flex justify-between">
-          <span>Token:</span>
-          <span className="font-bold text-xs">{token}</span>
+        <div className="flex justify-between items-baseline">
+          <span>Queue Token:</span>
+          <span className="font-bold text-base">{shortToken}</span>
+        </div>
+        <div className="flex justify-between text-[10px]">
+          <span>Daily Ref:</span>
+          <span className="font-semibold">{token}</span>
         </div>
         {patient?.uhid && (
           <div className="flex justify-between">
@@ -97,14 +124,14 @@ export function ThermalReceiptView({
           <div className="flex justify-between">
             <span>Age / Sex:</span>
             <span>
-              {patient?.age ?? '—'}y / {patient?.sex ? String(patient.sex).toUpperCase() : '—'}
+              {ageLabel} / {patient?.sex ? String(patient.sex).toUpperCase() : '—'}
             </span>
           </div>
         )}
-        {visit?.priority && (
+        {(visit?.priorityLevel || visit?.priority) && (
           <div className="flex justify-between">
             <span>Priority:</span>
-            <span className="font-bold">{visit.priority}</span>
+            <span className="font-bold">{visit.priorityLevel || visit.priority}</span>
           </div>
         )}
         <div className="flex justify-between">
@@ -190,10 +217,30 @@ export function ThermalReceiptView({
         </div>
       )}
 
+      {fullTrackerUrl && (
+        <div className="flex flex-col items-center text-center pt-1 pb-2 border-b border-dashed border-black mb-2">
+          <QrCodeSvg value={fullTrackerUrl} size={84} label="Turn Tracker QR" />
+          <p className="text-[10px] font-bold mt-1">Turn Tracker: {visit?.trackerCode || resolvedTracker.split('/').pop()}</p>
+          <p className="text-[9px]">Scan to check live wait &amp; queue updates</p>
+        </div>
+      )}
+
       {fullCareCardUrl && (
         <div className="flex flex-col items-center text-center pt-1 pb-2 border-b border-dashed border-black mb-2">
           <QrCodeSvg value={fullCareCardUrl} size={84} label="Care Card QR" />
           <p className="text-[10px] mt-1">Scan for Digital Care Card</p>
+        </div>
+      )}
+
+      {medicineCode && (
+        <div className="flex flex-col items-center text-center pt-1 pb-2 border-b border-dashed border-black mb-2">
+          <p className="text-[10px] font-bold">Medicine Hub: /m/{medicineCode}</p>
+          {medicineHubUrl && typeof window !== 'undefined' && (
+            <QrCodeSvg value={medicineHubUrl.startsWith('http') ? medicineHubUrl : `${window.location.origin}${medicineHubUrl}`} size={72} label="Medicine Hub QR" />
+          )}
+          <p className="text-[9px] mt-1">
+            {pinUnlockHint || 'PIN: last 4 digits of phone / birth year'}
+          </p>
         </div>
       )}
 

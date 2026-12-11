@@ -118,7 +118,7 @@ export function LabPage() {
       if (Array.isArray(existing) && existing.length > 0) {
         setSubmittedResults(existing);
       }
-    } catch {}
+    } catch { /* no prior lab results */ }
   }
 
   function resetForm() {

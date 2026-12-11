@@ -10,24 +10,46 @@ import { DataTable, type ColumnDef } from '../components/DataTable';
 import { Skeleton } from '../components/Skeleton';
 import { toast } from '../components/Toast';
 import { useAuthStore } from '../lib/auth-store';
-import { listAdminUsers, createAdminUser, updateAdminUser } from '../lib/api-actions';
+import { listAdminUsers, createAdminUser, updateAdminUser, getHospitalSettings } from '../lib/api-actions';
 import { UserPlus } from 'lucide-react';
 
 export function AdminUsersPage() {
   const queryClient = useQueryClient();
   const currentUser = useAuthStore((s) => s.user);
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'doctor' as Role });
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    password: '',
+    role: 'doctor' as Role,
+    roomNumber: '',
+    department: '',
+    branchCode: 'MAIN',
+  });
+  const [branchFilter, setBranchFilter] = useState('');
+
+  const settingsQ = useQuery({
+    queryKey: ['admin-settings'],
+    queryFn: () => getHospitalSettings() as Promise<any>,
+  });
+  const branches: Array<{ code: string; name: string }> = settingsQ.data?.settings?.branches || [
+    { code: 'MAIN', name: 'Main OPD Campus' },
+  ];
 
   const usersQ = useQuery({
-    queryKey: ['admin-users'],
-    queryFn: () => listAdminUsers() as Promise<any[]>,
+    queryKey: ['admin-users', branchFilter],
+    queryFn: () => listAdminUsers(branchFilter || undefined) as Promise<any[]>,
   });
 
   const createMut = useMutation({
-    mutationFn: () => createAdminUser(form),
+    mutationFn: () => createAdminUser({
+      ...form,
+      roomNumber: form.roomNumber.trim() || undefined,
+      department: form.department.trim() || undefined,
+      branchCode: form.branchCode || 'MAIN',
+    }),
     onSuccess: () => {
       toast.success(`User ${form.name} created.`);
-      setForm({ name: '', email: '', password: '', role: 'doctor' });
+      setForm({ name: '', email: '', password: '', role: 'doctor', roomNumber: '', department: '', branchCode: 'MAIN' });
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
     onError: (err: any) => toast.error(err.message || 'Failed to create user.'),
@@ -74,6 +96,32 @@ export function AdminUsersPage() {
             <option key={r} value={r}>{r.replace('_', ' ')}</option>
           ))}
         </select>
+      ),
+    },
+    {
+      key: 'roomNumber',
+      header: 'Cabin / Dept',
+      render: (u) => (
+        <div className="space-y-1">
+          <input
+            aria-label={`Cabin for ${u.name}`}
+            defaultValue={u.roomNumber || ''}
+            placeholder="Cabin #"
+            onBlur={(e) => {
+              const val = e.target.value.trim();
+              if (val !== (u.roomNumber || '')) {
+                updateMut.mutate({ id: u._id, data: { roomNumber: val } });
+              }
+            }}
+            className="w-28 px-2 py-1 rounded-lg border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-xs"
+          />
+          {u.department && (
+            <p className="text-[11px] text-ink/75 dark:text-dark-ink/75">{u.department}</p>
+          )}
+          <span className="inline-block text-[10px] font-mono px-1.5 py-0.5 rounded bg-ink/5 dark:bg-dark-ink/10">
+            {u.branchCode || 'MAIN'}
+          </span>
+        </div>
       ),
     },
     {
@@ -133,13 +181,54 @@ export function AdminUsersPage() {
                 ))}
               </select>
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <Input
+                label="Room / Cabin"
+                value={form.roomNumber}
+                onChange={(e) => setForm({ ...form, roomNumber: e.target.value })}
+                placeholder="Cabin 2"
+              />
+              <Input
+                label="Department"
+                value={form.department}
+                onChange={(e) => setForm({ ...form, department: e.target.value })}
+                placeholder="Pediatrics"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="create-user-branch" className="block text-sm font-medium">Branch</label>
+              <select
+                id="create-user-branch"
+                value={form.branchCode}
+                onChange={(e) => setForm({ ...form, branchCode: e.target.value })}
+                className="w-full px-4 py-3 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm"
+              >
+                {branches.map((b) => (
+                  <option key={b.code} value={b.code}>{b.code} — {b.name}</option>
+                ))}
+              </select>
+            </div>
             <Button type="submit" className="w-full" loading={createMut.isPending} icon={<UserPlus size={16} />}>
               Create user
             </Button>
           </form>
         </Card>
 
-        <div className="lg:col-span-8">
+        <div className="lg:col-span-8 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-medium text-ink/75 dark:text-dark-ink/75">Branch view</span>
+            <select
+              aria-label="Filter users by branch"
+              value={branchFilter}
+              onChange={(e) => setBranchFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs min-h-[38px]"
+            >
+              <option value="">All branches</option>
+              {branches.map((b) => (
+                <option key={b.code} value={b.code}>{b.code} — {b.name}</option>
+              ))}
+            </select>
+          </div>
           {usersQ.isLoading ? (
             <Skeleton className="h-64" />
           ) : (

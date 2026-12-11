@@ -9,6 +9,7 @@ import { Badge } from './Badge';
 import { Button } from './Button';
 import { useVoiceCapture } from '../hooks/useVoiceCapture';
 import { useHotkey } from '../hooks/useHotkeys';
+import { useVoiceCaptureActive } from '../motion/tokens';
 import { Sparkles, AlertCircle, AlertTriangle, Clock, Keyboard, Mic, Radio, Zap } from 'lucide-react';
 
 interface VoiceConsoleProps {
@@ -201,6 +202,12 @@ export function VoiceConsole({
       }
     },
   });
+
+  const setVoiceCapturing = useVoiceCaptureActive((s) => s.setCapturing);
+  useEffect(() => {
+    setVoiceCapturing(voice.state === 'listening' || voice.isExtracting || wisprFocused);
+    return () => setVoiceCapturing(false);
+  }, [voice.state, voice.isExtracting, wisprFocused, setVoiceCapturing]);
 
   useEffect(() => {
     return () => {
@@ -506,7 +513,7 @@ export function VoiceConsole({
                 key={pill.label}
                 className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] bg-primary/10 dark:bg-dark-primary/15 text-primary dark:text-dark-primary"
               >
-                <span className="opacity-70">{pill.label}:</span>
+                <span className="font-normal">{pill.label}:</span>
                 <span className="font-semibold">{pill.value}</span>
               </span>
             ))}

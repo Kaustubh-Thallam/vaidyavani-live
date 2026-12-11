@@ -1,7 +1,13 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { clsx } from 'clsx';
-import { Clock, Stethoscope, Lock, AlertCircle } from 'lucide-react';
-import { Badge } from './Badge';
+import { Clock, Stethoscope, Lock, AlertCircle, BookOpen } from 'lucide-react';
+import {
+  formatPatientAge,
+  formatShortOpToken,
+  getCurrentStateWaitMinutes,
+  isCarryoverVisit,
+} from '@vaidyavani/shared';
+import { Badge, getPriorityBadgeInfo } from './Badge';
 
 export interface QueuePatientItemProps {
   visit: any;
@@ -13,17 +19,6 @@ export interface QueuePatientItemProps {
   subtitleExtra?: string;
 }
 
-function getWaitMinutes(visit: any, nowMs: number): number {
-  const ts =
-    (visit?.state && visit?.timestamps?.[visit.state]) ||
-    visit?.updatedAt ||
-    visit?.createdAt;
-  if (!ts) return 0;
-  const parsed = new Date(ts).getTime();
-  if (!Number.isFinite(parsed)) return 0;
-  return Math.max(0, Math.floor((nowMs - parsed) / 60000));
-}
-
 function formatWaitDuration(mins: number): string {
   if (mins < 1) return '<1m';
   if (mins < 60) return `${mins}m`;
@@ -32,7 +27,7 @@ function formatWaitDuration(mins: number): string {
   return m > 0 ? `${h}h ${m}m` : `${h}h`;
 }
 
-export function QueuePatientItem({
+export const QueuePatientItem = memo(function QueuePatientItem({
   visit,
   selected = false,
   onClick,
@@ -48,30 +43,34 @@ export function QueuePatientItem({
     return () => clearInterval(id);
   }, []);
 
-  const priority = (visit?.priority || 'ROUTINE') as 'CRITICAL' | 'URGENT' | 'ROUTINE';
-  const waitMins = getWaitMinutes(visit, nowMs);
+  const priorityInfo = getPriorityBadgeInfo(visit?.priority, visit?.priorityLevel);
+  const waitMins = getCurrentStateWaitMinutes(visit, nowMs);
+  const isCarryover = typeof visit?.isCarryover === 'boolean' ? visit.isCarryover : isCarryoverVisit(visit, nowMs);
   const waitLabel = formatWaitDuration(waitMins);
-  const waitVariant = waitMins > 30 ? 'danger' : waitMins > 15 ? 'warning' : 'default';
+  const waitVariant = isCarryover || waitMins > 30 ? 'danger' : waitMins > 15 ? 'warning' : 'default';
 
   const patient = visit?.patientId || {};
   const token = visit?.dailyToken || patient?.token || '—';
+  const shortToken = visit?.shortToken || formatShortOpToken(visit?.opNumber, token);
+  const ageLabel = formatPatientAge(patient?.age, patient?.ageMonths);
   const allergies: string[] = Array.isArray(patient?.allergies) ? patient.allergies : [];
+  const needsReadingHelp = patient?.readingHelp && patient.readingHelp !== 'no';
 
   const assignedDocObj = visit?.assignedDoctor;
   const assignedDocId = typeof assignedDocObj === 'object' ? assignedDocObj?._id : assignedDocObj;
   const assignedDocName = typeof assignedDocObj === 'object' ? assignedDocObj?.name : undefined;
+  const assignedRoom = typeof assignedDocObj === 'object' ? assignedDocObj?.roomNumber : undefined;
   const isMine = Boolean(currentUserId && assignedDocId && String(assignedDocId) === String(currentUserId));
   const isClaimedByOther = Boolean(currentUserId && assignedDocId && String(assignedDocId) !== String(currentUserId));
 
   const stripeClass =
-    priority === 'CRITICAL'
-      ? 'border-l-4 border-l-danger'
-      : priority === 'URGENT'
-        ? 'border-l-4 border-l-amber'
-        : 'border-l-4 border-l-primary dark:border-l-dark-primary';
-
-  const priorityBadgeVariant =
-    priority === 'CRITICAL' ? 'critical' : priority === 'URGENT' ? 'urgent' : 'routine';
+    priorityInfo.level === 'P1'
+      ? 'border-l-4 border-l-[#B91C1C]'
+      : priorityInfo.level === 'P2'
+        ? 'border-l-4 border-l-[#C2410C]'
+        : priorityInfo.level === 'P3'
+          ? 'border-l-4 border-l-amber'
+          : 'border-l-4 border-l-primary dark:border-l-dark-primary';
 
   return (
     <button
@@ -90,27 +89,35 @@ export function QueuePatientItem({
     >
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0 flex-1">
-          <p className="text-sm font-semibold text-ink dark:text-dark-ink truncate">
-            {patient?.name || 'Unknown patient'}
-          </p>
-          <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5 truncate">
+          <div className="flex items-start gap-2">
+            <span className="font-mono text-xs font-bold text-primary dark:text-teal-200 bg-primary/10 dark:bg-dark-bg/85 px-1.5 py-0.5 rounded shrink-0">
+              {shortToken}
+            </span>
+            <p
+              title={patient?.name || 'Unknown patient'}
+              className="text-sm font-semibold text-ink dark:text-dark-ink line-clamp-2 break-words"
+            >
+              {patient?.name || 'Unknown patient'}
+            </p>
+          </div>
+          <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-1 break-words">
             <span className="font-mono">{token}</span>
             {patient?.uhid ? ` · ${patient.uhid}` : ''}
-            {patient?.age != null ? ` · ${patient.age}y` : ''}
+            {ageLabel !== '—' ? ` · ${ageLabel}` : ''}
             {patient?.sex ? ` ${String(patient.sex)[0].toUpperCase()}` : ''}
             {showState && visit?.state ? ` · ${String(visit.state).replace(/_/g, ' ')}` : ''}
             {subtitleExtra ? ` · ${subtitleExtra}` : ''}
           </p>
         </div>
-        <Badge variant={priorityBadgeVariant} dot className="shrink-0">
-          {priority}
+        <Badge variant={priorityInfo.variant} dot className="shrink-0">
+          {priorityInfo.label}
         </Badge>
       </div>
 
       <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
         <Badge variant={waitVariant} className="text-[11px] px-2 py-0.5 tabular-nums">
           <Clock size={11} />
-          {waitLabel}
+          {isCarryover ? `Carryover (>24h) · ${waitLabel}` : waitLabel}
         </Badge>
 
         {assignedDocName && (
@@ -120,6 +127,14 @@ export function QueuePatientItem({
           >
             {isClaimedByOther ? <Lock size={11} /> : <Stethoscope size={11} />}
             {isMine ? 'You' : `Dr. ${assignedDocName.split(' ').slice(-1)[0]}`}
+            {assignedRoom ? ` (${assignedRoom})` : ''}
+          </Badge>
+        )}
+
+        {needsReadingHelp && (
+          <Badge variant="info" className="text-[11px] px-2 py-0.5">
+            <BookOpen size={11} />
+            Needs reading help
           </Badge>
         )}
 
@@ -132,4 +147,4 @@ export function QueuePatientItem({
       </div>
     </button>
   );
-}
+});

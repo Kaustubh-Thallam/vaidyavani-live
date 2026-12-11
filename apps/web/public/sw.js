@@ -1,5 +1,5 @@
 /* VaidyaVani Service Worker — Static App Shell Only (never caches /api/ clinical writes) */
-const CACHE_NAME = 'vaidyavani-shell-dev';
+const CACHE_NAME = 'vaidyavani-shell-v2';
 const PRECACHE_URLS = [
   '/',
   '/index.html',

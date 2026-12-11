@@ -1,5 +1,7 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { motion } from 'framer-motion';
+import { useLocation } from 'react-router-dom';
+import { clsx } from 'clsx';
+import { SilkTransition } from '../motion/SilkTransition';
 import { Sidebar } from './Sidebar';
 import { TopBar } from './TopBar';
 import { ToastContainer } from './Toast';
@@ -8,14 +10,25 @@ import { OfflineBanner } from './OfflineBanner';
 import { WisprArchitectureModal } from './WisprArchitectureModal';
 import { useHotkey } from '../hooks/useHotkeys';
 import { useSocketQueue } from '../hooks/useSocketQueue';
+import { useSidebarStore } from '../hooks/useSidebar';
 
 interface AppLayoutProps {
   children: ReactNode;
   title: string;
   subtitle?: string;
+  stageSlot?: ReactNode;
+  transparentStage?: boolean;
 }
 
-export function AppLayout({ children, title, subtitle }: AppLayoutProps) {
+export function AppLayout({
+  children,
+  title,
+  subtitle,
+  stageSlot,
+  transparentStage = false,
+}: AppLayoutProps) {
+  const location = useLocation();
+  const sidebarCollapsed = useSidebarStore((s) => s.collapsed);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [wisprOpen, setWisprOpen] = useState(false);
@@ -33,11 +46,24 @@ export function AppLayout({ children, title, subtitle }: AppLayoutProps) {
   }, [mobileMenuOpen]);
 
   return (
-    <div className="min-h-screen bg-cream dark:bg-dark-bg">
+    <div
+      className={clsx(
+        'min-h-screen relative',
+        transparentStage ? 'bg-transparent' : 'bg-cream dark:bg-dark-bg',
+      )}
+    >
+      {stageSlot}
+
       <div className="print:hidden">
         <Sidebar mobileOpen={mobileMenuOpen} onCloseMobile={() => setMobileMenuOpen(false)} />
       </div>
-      <div className="lg:pl-64 print:pl-0">
+
+      <div
+        className={clsx(
+          'relative z-10 transition-[padding] duration-200 print:pl-0',
+          sidebarCollapsed ? 'lg:pl-[72px]' : 'lg:pl-64',
+        )}
+      >
         <TopBar
           title={title}
           subtitle={subtitle}
@@ -46,15 +72,13 @@ export function AppLayout({ children, title, subtitle }: AppLayoutProps) {
           onOpenWisprGuide={() => setWisprOpen(true)}
         />
         <OfflineBanner />
-        <motion.main
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.16, ease: 'easeOut' }}
-          className="p-4 sm:p-6 print:p-0"
-        >
-          {children}
-        </motion.main>
+        <main className="p-4 sm:p-6 print:p-0">
+          <SilkTransition routeKey={location.pathname}>
+            {children}
+          </SilkTransition>
+        </main>
       </div>
+
       <CommandPalette
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}

@@ -1,10 +1,19 @@
 import { useState, useEffect, useCallback, useMemo, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
-import type { Language } from '@vaidyavani/shared';
+import {
+  PRIORITY_LEVELS,
+  PRIORITY_META,
+  formatPatientAge,
+  formatShortOpToken,
+  type Language,
+  type PriorityLevel,
+} from '@vaidyavani/shared';
 import { AppLayout } from '../components/AppLayout';
 import { Card, CardTitle } from '../components/Card';
 import { Button } from '../components/Button';
+import { Badge } from '../components/Badge';
+import { Input } from '../components/Input';
 import { EmptyState } from '../components/EmptyState';
 import { FlagBanner } from '../components/FlagBanner';
 import { toast } from '../components/Toast';
@@ -30,6 +39,8 @@ export function TriagePage() {
   const [language, setLanguage] = useState<Language>('en');
   const [selectedVisit, setSelectedVisit] = useState<any>(null);
   const [vitals, setVitals] = useState(EMPTY_VITALS);
+  const [priorityOverride, setPriorityOverride] = useState<PriorityLevel | 'auto'>('auto');
+  const [priorityReason, setPriorityReason] = useState('');
   const [conflictOpen, setConflictOpen] = useState(false);
   const vf = useVoiceFields();
 
@@ -65,26 +76,31 @@ export function TriagePage() {
 
   const mutation = useMutation({
     mutationFn: (data: any) => recordVitals(data),
-    onSuccess: async (res: any) => {
+    onSuccess: async (res: any, variables: any) => {
       await vf.syncVoiceEvent(vitals);
-      const visitSnapshot = selectedVisit;
-      if (visitSnapshot?._id) clearDraft(`triage-${visitSnapshot._id}`);
+      const submittedVisitId = variables?.visitId;
+      if (submittedVisitId) clearDraft(`triage-${submittedVisitId}`);
       const undoFn = async () => {
-        if (!visitSnapshot?._id) return;
+        if (!submittedVisitId) return;
         try {
-          await undoVisitTransition(visitSnapshot._id);
+          await undoVisitTransition(submittedVisitId);
           queryClient.invalidateQueries({ queryKey: ['queue'] });
-          toast.info(`Triage undone for ${visitSnapshot.patientId?.name}.`);
+          toast.info('Triage transition undone.');
         } catch (err: any) {
           toast.error(err.message || 'Could not undo triage.');
         }
       };
       vf.registerUndo(undoFn);
-      toast.undo(`Vitals recorded. Priority: ${res.priority}`, undoFn);
+      toast.undo(`Vitals recorded. Priority: ${res.priorityLevel || res.priority}`, undoFn);
 
-      setSelectedVisit(null);
-      setVitals(EMPTY_VITALS);
-      vf.resetVoiceFields();
+      setSelectedVisit((curr: any) => {
+        if (curr && curr._id !== submittedVisitId) return curr;
+        setVitals(EMPTY_VITALS);
+        setPriorityOverride('auto');
+        setPriorityReason('');
+        vf.resetVoiceFields();
+        return null;
+      });
       queryClient.invalidateQueries({ queryKey: ['queue'] });
     },
     onError: (err: any) => {
@@ -103,6 +119,10 @@ export function TriagePage() {
       toast.warning('Please review low-confidence vitals before confirming.');
       return;
     }
+    if (priorityOverride !== 'auto' && priorityReason.trim().length < 3) {
+      toast.warning('Please enter a short clinical reason when overriding automatic priority.');
+      return;
+    }
     const usedVoice = Object.keys(vf.aiFilled).length > 0;
     const payload = {
       visitId: selectedVisit._id,
@@ -113,6 +133,9 @@ export function TriagePage() {
       temperatureF: vitals.temperatureF ? Number(vitals.temperatureF) : undefined,
       spo2: vitals.spo2 ? Number(vitals.spo2) : undefined,
       source: usedVoice ? 'voice' : 'typed',
+      ...(priorityOverride !== 'auto'
+        ? { priorityLevel: priorityOverride, priorityConfirmReason: priorityReason.trim() }
+        : {}),
     };
     if (!navigator.onLine) {
       await enqueueOfflineAction('vitals:record', payload);
@@ -184,7 +207,13 @@ export function TriagePage() {
                     key={v._id}
                     visit={v}
                     selected={selectedVisit?._id === v._id}
-                    onClick={() => { setSelectedVisit(v); setVitals(EMPTY_VITALS); vf.resetVoiceFields(); }}
+                    onClick={() => {
+                      setSelectedVisit(v);
+                      setVitals(EMPTY_VITALS);
+                      setPriorityOverride('auto');
+                      setPriorityReason('');
+                      vf.resetVoiceFields();
+                    }}
                   />
                 ))
               )}
@@ -212,7 +241,20 @@ export function TriagePage() {
 
           {selectedVisit ? (
             <Card padding="lg">
-              <CardTitle>Vitals for {selectedVisit.patientId?.name}</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <CardTitle>Vitals for {selectedVisit.patientId?.name}</CardTitle>
+                  <p className="text-xs text-ink/70 dark:text-dark-ink/70 mt-0.5 font-mono">
+                    {selectedVisit.shortToken || formatShortOpToken(selectedVisit.opNumber, selectedVisit.dailyToken || selectedVisit.patientId?.token)}
+                    {' · '}
+                    {formatPatientAge(selectedVisit.patientId?.age, selectedVisit.patientId?.ageMonths)}
+                    {selectedVisit.patientId?.sex ? ` ${String(selectedVisit.patientId.sex).toUpperCase()}` : ''}
+                  </p>
+                </div>
+                {selectedVisit.patientId?.readingHelp && selectedVisit.patientId.readingHelp !== 'no' && (
+                  <Badge variant="info">Needs reading help</Badge>
+                )}
+              </div>
               <form onSubmit={handleSubmit} className="mt-4 grid grid-cols-2 md:grid-cols-3 gap-4">
                 <FieldRow label="Systolic (mmHg)" field="systolic" type="number" min={40} max={300} placeholder="120"
                   value={vitals.systolic} onChange={(v) => setVitals((s) => ({ ...s, systolic: v }))}
@@ -241,11 +283,41 @@ export function TriagePage() {
                   </div>
                 )}
 
+                {/* Priority Scale P1-P5 & Nurse Confirm/Override */}
+                <div className="col-span-full rounded-xl border border-border/70 dark:border-dark-border p-3 bg-ink/[0.02] dark:bg-dark-ink/[0.03] grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="triage-priority-override" className="block text-xs font-medium mb-1">
+                      Triage priority (P1–P5)
+                    </label>
+                    <select
+                      id="triage-priority-override"
+                      value={priorityOverride}
+                      onChange={(e) => setPriorityOverride(e.target.value as PriorityLevel | 'auto')}
+                      className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg text-sm min-h-[42px]"
+                    >
+                      <option value="auto">Auto-compute from vitals (deterministic rule)</option>
+                      {PRIORITY_LEVELS.map((lvl) => (
+                        <option key={lvl} value={lvl}>
+                          {lvl} · {PRIORITY_META[lvl].label} — {PRIORITY_META[lvl].description}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {priorityOverride !== 'auto' && (
+                    <Input
+                      label="Confirm/override reason (audited)"
+                      placeholder="e.g. Severe acute pain, pregnant patient, red-flag history"
+                      value={priorityReason}
+                      onChange={(e) => setPriorityReason(e.target.value)}
+                    />
+                  )}
+                </div>
+
                 <div className="col-span-full flex gap-3 pt-2">
                   <Button type="submit" loading={mutation.isPending} disabled={vf.needsReview}>
                     Record vitals and send to doctor
                   </Button>
-                  <Button type="button" variant="ghost" onClick={() => { setSelectedVisit(null); vf.resetVoiceFields(); }}>Cancel</Button>
+                  <Button type="button" variant="ghost" onClick={() => { setSelectedVisit(null); setPriorityOverride('auto'); setPriorityReason(''); vf.resetVoiceFields(); }}>Cancel</Button>
                 </div>
               </form>
             </Card>

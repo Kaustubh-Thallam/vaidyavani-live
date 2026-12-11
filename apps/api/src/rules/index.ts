@@ -1,4 +1,4 @@
-import type { SafetyFlag } from '@vaidyavani/shared';
+import { computePackQuantity, normalizePriorityLevel, parseFrequencySlots, type DosageForm, type DosageUnit, type PriorityLevel, type SafetyFlag } from '@vaidyavani/shared';
 
 /**
  * Deterministic Safety Rules Engine
@@ -13,6 +13,10 @@ export interface DrugInfo {
   code: string;
   name: string;
   class?: string;
+  dosageForm?: DosageForm;
+  unit?: DosageUnit;
+  packSize?: number;
+  highAlert?: boolean;
   maxSingleDoseMg?: number;
   maxDailyDoseMg?: number;
   maxSingleMgPerKg?: number;
@@ -27,6 +31,7 @@ export interface DrugInfo {
 
 export interface PatientSafetyContext {
   ageYears?: number;
+  ageMonths?: number;
   weightKg?: number;
 }
 
@@ -36,6 +41,9 @@ export interface MedicationOrder {
   doseMg: number;
   frequency: string; // OD, BD, TDS, QID
   days: number;
+  dosageForm?: DosageForm;
+  quantityPerDose?: number;
+  unit?: DosageUnit;
 }
 
 export interface VitalsData {
@@ -209,6 +217,10 @@ export function computePriority(vitals: VitalsData): Priority {
   return 'ROUTINE';
 }
 
+export function computePriorityLevel(vitals: VitalsData): PriorityLevel {
+  return normalizePriorityLevel(computePriority(vitals));
+}
+
 // ══════════════════════════════════════════════
 // 5. Lab Flags
 // ══════════════════════════════════════════════
@@ -276,30 +288,81 @@ export function checkPlausibility(vitals: VitalsData): SafetyFlag[] {
 }
 
 // ══════════════════════════════════════════════
-// 7. Stock Check
+// 7. Stock Check (Pack-Size & Fractional Dose Aware)
 // ══════════════════════════════════════════════
 export function checkStock(
   medication: MedicationOrder,
   drug: DrugInfo,
 ): SafetyFlag[] {
   const flags: SafetyFlag[] = [];
-  const dosesPerDay = getDosesPerDay(medication.frequency);
-  const totalQty = dosesPerDay * medication.days;
+  const parsed = parseFrequencySlots(medication.frequency);
+  const { packsRequired } = computePackQuantity({
+    quantityPerDose: medication.quantityPerDose ?? 1,
+    dosesPerDay: parsed.dosesPerDay,
+    days: medication.days,
+    packSize: drug.packSize ?? 1,
+    alternateDay: parsed.alternateDay,
+  });
 
-  if (drug.stock < totalQty) {
+  if (drug.stock < packsRequired) {
     flags.push({
       severity: 'BLOCK',
       rule: 'stock_insufficient',
-      message: `${drug.name}: requires ${totalQty} units but only ${drug.stock} in stock.`,
-      details: { drug: drug.code, required: totalQty, available: drug.stock },
+      message: `${drug.name}: requires ${packsRequired} units but only ${drug.stock} in stock.`,
+      details: { drug: drug.code, required: packsRequired, available: drug.stock },
     });
-  } else if (drug.stock - totalQty < drug.reorderLevel) {
+  } else if (drug.stock - packsRequired < drug.reorderLevel) {
     flags.push({
       severity: 'WARN',
       rule: 'stock_reorder',
-      message: `${drug.name}: stock will drop to ${drug.stock - totalQty} after dispensing (reorder level: ${drug.reorderLevel}).`,
-      details: { drug: drug.code, remaining: drug.stock - totalQty, reorderLevel: drug.reorderLevel },
+      message: `${drug.name}: stock will drop to ${drug.stock - packsRequired} after dispensing (reorder level: ${drug.reorderLevel}).`,
+      details: { drug: drug.code, remaining: drug.stock - packsRequired, reorderLevel: drug.reorderLevel },
     });
+  }
+
+  return flags;
+}
+
+// ══════════════════════════════════════════════
+// 7b. Cross-Visit 7-Day Active Duplicate Therapy Guard
+// ══════════════════════════════════════════════
+export function checkDuplicateTherapy(
+  medications: MedicationOrder[],
+  recentDispensedDrugs: Array<{ drugCode: string; name: string; drugClass?: string; dispensedAt: Date | string }>,
+  drugMap: Map<string, DrugInfo>,
+): SafetyFlag[] {
+  const flags: SafetyFlag[] = [];
+  if (recentDispensedDrugs.length === 0) return flags;
+
+  const seenRules = new Set<string>();
+  for (const med of medications) {
+    const drug = drugMap.get(med.drugCode);
+    const sameDrug = recentDispensedDrugs.find((r) => r.drugCode === med.drugCode);
+    if (sameDrug && !seenRules.has(`dup:${med.drugCode}`)) {
+      seenRules.add(`dup:${med.drugCode}`);
+      flags.push({
+        severity: 'WARN',
+        rule: 'duplicate_therapy_7d',
+        message: `Possible duplicate therapy: ${med.name} was already dispensed within the last 7 days.`,
+        details: { drug: med.drugCode, recentDispensedAt: sameDrug.dispensedAt },
+      });
+      continue;
+    }
+
+    if (drug?.class && !['vitamin', 'supplement'].includes(drug.class.toLowerCase())) {
+      const sameClass = recentDispensedDrugs.find(
+        (r) => r.drugCode !== med.drugCode && r.drugClass && r.drugClass.toLowerCase() === drug.class!.toLowerCase(),
+      );
+      if (sameClass && !seenRules.has(`dupcls:${med.drugCode}`)) {
+        seenRules.add(`dupcls:${med.drugCode}`);
+        flags.push({
+          severity: 'WARN',
+          rule: 'duplicate_therapy_7d',
+          message: `Overlapping therapeutic class (${drug.class}): ${med.name} prescribed within 7 days of ${sameClass.name}.`,
+          details: { drug: med.drugCode, overlapDrug: sameClass.drugCode, drugClass: drug.class },
+        });
+      }
+    }
   }
 
   return flags;
@@ -371,18 +434,30 @@ export function checkPediatricDose(
 ): SafetyFlag[] {
   if (!patientContext) return [];
   const flags: SafetyFlag[] = [];
-  const { ageYears, weightKg } = patientContext;
+  const { ageYears, ageMonths, weightKg } = patientContext;
+  const effectiveAgeYears =
+    ageYears !== undefined
+      ? ageYears + (typeof ageMonths === 'number' && ageMonths > 0 ? ageMonths / 12 : 0)
+      : typeof ageMonths === 'number'
+        ? ageMonths / 12
+        : undefined;
+  const ageLabel =
+    ageYears === 0 && typeof ageMonths === 'number' && ageMonths > 0
+      ? `${ageMonths}m`
+      : ageYears !== undefined && typeof ageMonths === 'number' && ageMonths > 0 && ageYears < 5
+        ? `${ageYears}y ${ageMonths}m`
+        : `${ageYears ?? '?'}y`;
 
-  if (drug.minAgeYears !== undefined && ageYears !== undefined && ageYears < drug.minAgeYears) {
+  if (drug.minAgeYears !== undefined && effectiveAgeYears !== undefined && effectiveAgeYears < drug.minAgeYears) {
     flags.push({
       severity: 'BLOCK',
       rule: 'pediatric_min_age',
-      message: `${drug.name} is contraindicated under ${drug.minAgeYears} years (patient age: ${ageYears}y).`,
-      details: { drug: drug.code, ageYears, minAgeYears: drug.minAgeYears },
+      message: `${drug.name} is contraindicated under ${drug.minAgeYears} years (patient age: ${ageLabel}).`,
+      details: { drug: drug.code, ageYears, ageMonths, effectiveAgeYears, minAgeYears: drug.minAgeYears },
     });
   }
 
-  const isPediatric = (ageYears !== undefined && ageYears < 12) || (weightKg !== undefined && weightKg < 35);
+  const isPediatric = (effectiveAgeYears !== undefined && effectiveAgeYears < 12) || (weightKg !== undefined && weightKg < 35);
   if (!isPediatric) return flags;
 
   const hasMgPerKgRule = drug.maxSingleMgPerKg !== undefined || drug.maxDailyMgPerKg !== undefined;
@@ -392,8 +467,8 @@ export function checkPediatricDose(
     flags.push({
       severity: 'WARN',
       rule: 'pediatric_weight_missing',
-      message: `Pediatric patient (${ageYears ?? '?'}y) prescribed ${drug.name} without recorded weight (kg) for mg/kg dose check.`,
-      details: { drug: drug.code, ageYears },
+      message: `Pediatric patient (${ageLabel}) prescribed ${drug.name} without recorded weight (kg) for mg/kg dose check.`,
+      details: { drug: drug.code, ageYears, ageMonths },
     });
     return flags;
   }

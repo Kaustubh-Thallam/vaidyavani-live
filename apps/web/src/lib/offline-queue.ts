@@ -50,13 +50,13 @@ function openDb(): Promise<IDBDatabase> {
 export async function saveDraft(key: string, data: unknown): Promise<void> {
   try {
     localStorage.setItem(LS_DRAFTS_PREFIX + key, JSON.stringify(data));
-  } catch {}
+  } catch { /* ignore storage unavailable */ }
   if (!hasIndexedDB()) return;
   try {
     const db = await openDb();
     const tx = db.transaction(STORE_DRAFTS, 'readwrite');
     tx.objectStore(STORE_DRAFTS).put(data, key);
-  } catch {}
+  } catch { /* ignore IndexedDB failure */ }
 }
 
 export async function loadDraft<T>(key: string): Promise<T | null> {
@@ -70,7 +70,7 @@ export async function loadDraft<T>(key: string): Promise<T | null> {
         req.onerror = () => reject(req.error);
       });
       if (val !== undefined) return val;
-    } catch {}
+    } catch { /* fallback to localStorage */ }
   }
   try {
     const raw = localStorage.getItem(LS_DRAFTS_PREFIX + key);
@@ -83,13 +83,13 @@ export async function loadDraft<T>(key: string): Promise<T | null> {
 export async function clearDraft(key: string): Promise<void> {
   try {
     localStorage.removeItem(LS_DRAFTS_PREFIX + key);
-  } catch {}
+  } catch { /* ignore storage unavailable */ }
   if (!hasIndexedDB()) return;
   try {
     const db = await openDb();
     const tx = db.transaction(STORE_DRAFTS, 'readwrite');
     tx.objectStore(STORE_DRAFTS).delete(key);
-  } catch {}
+  } catch { /* ignore IndexedDB failure */ }
 }
 
 export async function clearAllDrafts(): Promise<void> {
@@ -98,16 +98,16 @@ export async function clearAllDrafts(): Promise<void> {
       const k = localStorage.key(i);
       if (k && k.startsWith(LS_DRAFTS_PREFIX)) localStorage.removeItem(k);
     }
-  } catch {}
+  } catch { /* ignore storage unavailable */ }
   try {
     sessionStorage.removeItem('vv_reception_tab_draft');
-  } catch {}
+  } catch { /* ignore storage unavailable */ }
   if (!hasIndexedDB()) return;
   try {
     const db = await openDb();
     const tx = db.transaction(STORE_DRAFTS, 'readwrite');
     tx.objectStore(STORE_DRAFTS).clear();
-  } catch {}
+  } catch { /* ignore IndexedDB failure */ }
 }
 
 // ── Offline Safe Action Queue ──
@@ -124,7 +124,7 @@ function readLsActions(): OfflineActionItem[] {
 function writeLsActions(items: OfflineActionItem[]): void {
   try {
     localStorage.setItem(LS_ACTIONS_KEY, JSON.stringify(items));
-  } catch {}
+  } catch { /* ignore storage unavailable */ }
 }
 
 export async function listOfflineActions(): Promise<OfflineActionItem[]> {
@@ -137,7 +137,7 @@ export async function listOfflineActions(): Promise<OfflineActionItem[]> {
         req.onsuccess = () => resolve((req.result || []) as OfflineActionItem[]);
         req.onerror = () => reject(req.error);
       });
-    } catch {}
+    } catch { /* fallback to localStorage */ }
   }
   return readLsActions();
 }
@@ -164,7 +164,7 @@ export async function enqueueOfflineAction(
         tx.onerror = () => reject(tx.error);
       });
       return item;
-    } catch {}
+    } catch { /* fallback to localStorage */ }
   }
 
   const list = readLsActions();
@@ -183,7 +183,7 @@ async function removeOfflineAction(id: string): Promise<void> {
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error);
       });
-    } catch {}
+    } catch { /* fallback to localStorage cleanup */ }
   }
   writeLsActions(readLsActions().filter((x) => x.id !== id));
 }
@@ -199,7 +199,7 @@ async function updateOfflineAction(item: OfflineActionItem): Promise<void> {
         tx.onerror = () => reject(tx.error);
       });
       return;
-    } catch {}
+    } catch { /* fallback to localStorage */ }
   }
   writeLsActions(readLsActions().map((x) => (x.id === item.id ? item : x)));
 }

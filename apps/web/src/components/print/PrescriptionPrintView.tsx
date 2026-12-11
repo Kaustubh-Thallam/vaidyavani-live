@@ -1,3 +1,4 @@
+import { formatPatientAge, formatShortOpToken } from '@vaidyavani/shared';
 import { QrCodeSvg } from '../QrCodeSvg';
 
 export interface PrintMedication {
@@ -16,6 +17,7 @@ export interface PrescriptionPrintViewProps {
     token?: string;
     uhid?: string;
     age?: number;
+    ageMonths?: number;
     sex?: string;
     phone?: string;
     allergies?: string[];
@@ -23,6 +25,8 @@ export interface PrescriptionPrintViewProps {
   visit?: {
     _id?: string;
     dailyToken?: string;
+    opNumber?: number;
+    shortToken?: string;
     createdAt?: string;
   };
   vitals?: {
@@ -40,6 +44,7 @@ export interface PrescriptionPrintViewProps {
   followUpDays?: string | number;
   doctorName?: string;
   careCardUrl?: string;
+  unverifiedDrugCodes?: string[];
 }
 
 function getMnnDots(frequency: string): { morning: boolean; noon: boolean; night: boolean; label: string } {
@@ -63,9 +68,13 @@ export function PrescriptionPrintView({
   followUpDays,
   doctorName,
   careCardUrl,
+  unverifiedDrugCodes = [],
 }: PrescriptionPrintViewProps) {
   const token = visit?.dailyToken || patient?.token || '—';
+  const shortToken = visit?.shortToken || formatShortOpToken(visit?.opNumber, token);
+  const ageLabel = formatPatientAge(patient?.age, patient?.ageMonths);
   const allergies = patient?.allergies || [];
+  const unverifiedSet = new Set(unverifiedDrugCodes);
   const fullCareCardUrl =
     careCardUrl && typeof window !== 'undefined'
       ? careCardUrl.startsWith('http')
@@ -86,8 +95,9 @@ export function PrescriptionPrintView({
         </div>
         <div className="text-right text-xs">
           <p className="font-bold">OPD PRESCRIPTION</p>
+          <p className="font-mono font-bold text-sm">{shortToken}</p>
           <p>Date: {new Date(visit?.createdAt || Date.now()).toLocaleDateString('en-IN')}</p>
-          <p className="font-mono font-semibold">Token: {token}</p>
+          <p className="font-mono text-[10px]">Ref: {token}</p>
           {patient?.uhid && <p className="font-mono font-semibold">UHID: {patient.uhid}</p>}
         </div>
       </header>
@@ -101,7 +111,7 @@ export function PrescriptionPrintView({
         <div>
           <span className="text-[10px] uppercase text-gray-600 block">Age / Sex</span>
           <span className="font-semibold">
-            {patient?.age ?? '—'} yrs / {patient?.sex ? String(patient.sex).toUpperCase() : '—'}
+            {ageLabel} / {patient?.sex ? String(patient.sex).toUpperCase() : '—'}
           </span>
         </div>
         <div>
@@ -170,7 +180,14 @@ export function PrescriptionPrintView({
 
       {/* Rx Table with Morning - Noon - Night Dots */}
       <section className="mb-4">
-        <h2 className="text-sm font-bold mb-2">Rx · Prescribed Medications</h2>
+        <div className="flex items-center justify-between mb-2">
+          <h2 className="text-sm font-bold">Rx · Prescribed Medications</h2>
+          {unverifiedSet.size > 0 && (
+            <span className="text-[10px] border border-amber-700 bg-amber-50 px-2 py-0.5 rounded font-semibold">
+              Unverified formulary rules ({Array.from(unverifiedSet).join(', ')}) — verify clinically
+            </span>
+          )}
+        </div>
         {medications.length === 0 ? (
           <p className="text-gray-600 italic">No medications prescribed.</p>
         ) : (
@@ -191,8 +208,25 @@ export function PrescriptionPrintView({
                 return (
                   <tr key={`${m.drugCode}-${idx}`}>
                     <td className="border border-gray-300 px-2.5 py-1.5">{idx + 1}</td>
-                    <td className="border border-gray-300 px-2.5 py-1.5 font-semibold">{m.name}</td>
-                    <td className="border border-gray-300 px-2.5 py-1.5 tabular-nums">{m.doseMg} mg</td>
+                    <td className="border border-gray-300 px-2.5 py-1.5 font-semibold">
+                      {m.name}
+                      {(m as any).dosageForm && (m as any).dosageForm !== 'tablet' && (
+                        <span className="ml-1 text-[10px] font-normal uppercase text-gray-600">({(m as any).dosageForm})</span>
+                      )}
+                      {unverifiedSet.has(m.drugCode) && (
+                        <span className="block text-[9px] font-normal text-amber-800">
+                          [Unverified formulary rules]
+                        </span>
+                      )}
+                    </td>
+                    <td className="border border-gray-300 px-2.5 py-1.5 tabular-nums">
+                      {m.doseMg} mg
+                      {(m as any).quantityPerDose != null && (
+                        <span className="block text-[10px] text-gray-700">
+                          {(m as any).quantityPerDose} {(m as any).unit || 'tablet'}
+                        </span>
+                      )}
+                    </td>
                     <td className="border border-gray-300 px-2.5 py-1.5">
                       <div className="flex items-center gap-2">
                         <span className="inline-flex items-center gap-1 font-mono text-sm leading-none" aria-hidden="true">
@@ -204,6 +238,11 @@ export function PrescriptionPrintView({
                         </span>
                         <span className="text-[11px]">{mnn.label}</span>
                       </div>
+                      {(m as any).foodRelation && (
+                        <span className="block text-[10px] text-gray-700 capitalize">
+                          {String((m as any).foodRelation).replace(/_/g, ' ')}
+                        </span>
+                      )}
                     </td>
                     <td className="border border-gray-300 px-2.5 py-1.5 tabular-nums">{m.days} days</td>
                     <td className="border border-gray-300 px-2.5 py-1.5">{m.instructions || '—'}</td>

@@ -21,9 +21,20 @@ const PilotReportPage = lazy(() => import('./pages/PilotReportPage').then((m) =>
 const AdminUsersPage = lazy(() => import('./pages/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
 const AuditLogPage = lazy(() => import('./pages/AuditLogPage').then((m) => ({ default: m.AuditLogPage })));
 const AdminSettingsPage = lazy(() => import('./pages/AdminSettingsPage').then((m) => ({ default: m.AdminSettingsPage })));
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage').then((m) => ({ default: m.OnboardingPage })));
+const KnownLimitsPage = lazy(() => import('./pages/KnownLimitsPage').then((m) => ({ default: m.KnownLimitsPage })));
 const PatientsPage = lazy(() => import('./pages/PatientsPage').then((m) => ({ default: m.PatientsPage })));
 const CareCardPage = lazy(() => import('./pages/CareCardPage').then((m) => ({ default: m.CareCardPage })));
+const MedicineHubPage = lazy(() => import('./pages/MedicineHubPage').then((m) => ({ default: m.MedicineHubPage })));
+const TrackerPage = lazy(() => import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage })));
+const AttendantMarshalPage = lazy(() => import('./pages/AttendantMarshalPage').then((m) => ({ default: m.AttendantMarshalPage })));
+const AdminOutboxPage = lazy(() => import('./pages/AdminOutboxPage').then((m) => ({ default: m.AdminOutboxPage })));
+const MotionGalleryPage = lazy(() => import('./pages/MotionGalleryPage').then((m) => ({ default: m.MotionGalleryPage })));
 const WaitingDisplayPage = lazy(() => import('./pages/WaitingDisplayPage').then((m) => ({ default: m.WaitingDisplayPage })));
+const BookAppointmentPage = lazy(() => import('./pages/BookAppointmentPage'));
+const ShowcasePage = lazy(() => import('./pages/ShowcasePage'));
+const SimulationPage = lazy(() => import('./pages/SimulationPage'));
+const ArchitecturePage = lazy(() => import('./pages/ArchitecturePage'));
 const NotFoundPage = lazy(() => import('./pages/ErrorPages').then((m) => ({ default: m.NotFoundPage })));
 const ForbiddenPage = lazy(() => import('./pages/ErrorPages').then((m) => ({ default: m.ForbiddenPage })));
 
@@ -68,12 +79,24 @@ function App() {
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/care-card" element={<CareCardPage />} />
       <Route path="/care-card/:token" element={<CareCardPage />} />
+      <Route path="/m" element={<MedicineHubPage />} />
+      <Route path="/m/:code" element={<MedicineHubPage />} />
+      <Route path="/t" element={<TrackerPage />} />
+      <Route path="/t/:code" element={<TrackerPage />} />
       <Route path="/display" element={<WaitingDisplayPage />} />
+      <Route path="/known-limits" element={<KnownLimitsPage />} />
+      <Route path="/book" element={<BookAppointmentPage />} />
+      <Route path="/book/:hospitalId" element={<BookAppointmentPage />} />
+      <Route path="/book/status/:code" element={<BookAppointmentPage />} />
+      <Route path="/showcase" element={<ShowcasePage />} />
+      <Route path="/simulation" element={<SimulationPage />} />
+      <Route path="/architecture" element={<ArchitecturePage />} />
 
       {/* Protected desk routes */}
       <Route path="/" element={<ProtectedRoute allowedDesks={['overview']}><OverviewPage /></ProtectedRoute>} />
       <Route path="/reception" element={<ProtectedRoute allowedDesks={['reception']}><ReceptionPage /></ProtectedRoute>} />
       <Route path="/triage" element={<ProtectedRoute allowedDesks={['triage']}><TriagePage /></ProtectedRoute>} />
+      <Route path="/attendant" element={<ProtectedRoute allowedDesks={['attendant']}><AttendantMarshalPage /></ProtectedRoute>} />
       <Route path="/doctor" element={<ProtectedRoute allowedDesks={['doctor', 'doctor-review']}><DoctorPage /></ProtectedRoute>} />
       <Route path="/lab" element={<ProtectedRoute allowedDesks={['lab']}><LabPage /></ProtectedRoute>} />
       <Route path="/pharmacy" element={<ProtectedRoute allowedDesks={['pharmacy']}><PharmacyPage /></ProtectedRoute>} />
@@ -82,9 +105,12 @@ function App() {
       {/* Admin routes */}
       <Route path="/insights" element={<ProtectedRoute allowedDesks={['insights']}><InsightsPage /></ProtectedRoute>} />
       <Route path="/pilot-report" element={<ProtectedRoute allowedDesks={['insights']}><PilotReportPage /></ProtectedRoute>} />
+      <Route path="/admin/outbox" element={<ProtectedRoute allowedDesks={['admin']}><AdminOutboxPage /></ProtectedRoute>} />
       <Route path="/admin/users" element={<ProtectedRoute allowedDesks={['admin']}><AdminUsersPage /></ProtectedRoute>} />
       <Route path="/admin/audit" element={<ProtectedRoute allowedDesks={['audit']}><AuditLogPage /></ProtectedRoute>} />
       <Route path="/admin/settings" element={<ProtectedRoute allowedDesks={['admin']}><AdminSettingsPage /></ProtectedRoute>} />
+      <Route path="/admin/onboarding" element={<ProtectedRoute allowedDesks={['admin']}><OnboardingPage /></ProtectedRoute>} />
+      <Route path="/dev/motion" element={<ProtectedRoute allowedDesks={['admin']}><MotionGalleryPage /></ProtectedRoute>} />
       <Route path="/patients" element={<ProtectedRoute><PatientsPage /></ProtectedRoute>} />
       <Route path="/patients/:id" element={<ProtectedRoute><PatientsPage /></ProtectedRoute>} />
 
