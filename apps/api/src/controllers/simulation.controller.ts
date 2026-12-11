@@ -857,8 +857,15 @@ export async function resetSimulationData(req: Request, res: Response, next: Nex
       deletedCounts += (aRes.deletedCount || 0) + nApptRes.deletedCount;
     }
     if (createdIds?.patientId) {
-      const pRes = await Patient.deleteOne({ _id: createdIds.patientId, isDemoSeed: true });
-      deletedCounts += pRes.deletedCount || 0;
+      const candidate = await Patient.findById(createdIds.patientId).select('name isDemoSeed');
+      if (candidate) {
+        const hasOtherVisits = await Visit.exists({ patientId: candidate._id });
+        const isSimNamed = /\(Sim\)$/i.test(String(candidate.name || ''));
+        if (!hasOtherVisits && (candidate.isDemoSeed || isSimNamed)) {
+          const pRes = await Patient.deleteOne({ _id: candidate._id });
+          deletedCounts += pRes.deletedCount || 0;
+        }
+      }
     }
 
     res.json({ ok: true, deletedCounts });

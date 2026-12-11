@@ -44,6 +44,7 @@ export interface IPatient extends Document {
     livesAlone?: boolean;
   };
   abhaId?: string;
+  isDemoSeed?: boolean;
   hospitalId: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
@@ -87,6 +88,7 @@ const patientSchema = new Schema<IPatient>(
       livesAlone: { type: Boolean, default: false },
     },
     abhaId: { type: String, maxlength: 1024 },
+    isDemoSeed: { type: Boolean, default: false },
     hospitalId: { type: Schema.Types.ObjectId, ref: 'Hospital', required: true, index: true },
   },
   { timestamps: true },
