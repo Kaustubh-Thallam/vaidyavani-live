@@ -107,10 +107,10 @@ export function DoctorCabinControlBar({ currentDoctorId }: DoctorCabinControlBar
 
   return (
     <>
-      <Card className="p-3.5 border border-primary/20 dark:border-dark-primary/25 bg-cream/70 dark:bg-dark-card/70">
+      <Card padding="sm" className="border-border dark:border-dark-border">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-bold text-ink/70 dark:text-dark-ink/70">Cabin Availability:</span>
+            <span className="text-xs font-medium text-ink/75 dark:text-dark-ink/75">Cabin Availability:</span>
             <Badge
               variant={
                 effectiveStatus === 'AVAILABLE'
@@ -123,7 +123,7 @@ export function DoctorCabinControlBar({ currentDoctorId }: DoctorCabinControlBar
               {effectiveStatus}
             </Badge>
             {meInRoster?.breakUntil && effectiveStatus === 'ON_BREAK' && (
-              <span className="text-[11px] text-amber-700 dark:text-amber-300 font-medium">
+              <span className="text-[11px] text-warning-dark dark:text-amber-300 font-medium">
                 Until {new Date(meInRoster.breakUntil).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             )}

@@ -13,14 +13,23 @@ import {
   triggerDryRunOutbox,
   simulateInboundWebhook,
   triggerChaosDay,
+  getLiveCommsStatus,
+  syncLiveWebhooks,
+  sendLiveTestWhatsapp,
+  triggerLiveTestVoiceCall,
 } from '../lib/api-actions';
-import { BellRing, RotateCcw, Send, PhoneCall, MessageSquare, Flame, Code, Volume2 } from 'lucide-react';
+import { BellRing, RotateCcw, RefreshCw, Send, PhoneCall, MessageSquare, Flame, Code, Volume2, MessageCircle, Globe, Radio } from 'lucide-react';
+import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
 
 export function AdminOutboxPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
   const [selectedPayload, setSelectedPayload] = useState<any | null>(null);
+  const [waTarget, setWaTarget] = useState<{ visitId?: string; bookingCode?: string } | null>(null);
+  const [livePhone, setLivePhone] = useState('+919000746870');
+  const [liveLang, setLiveLang] = useState<'en' | 'hi' | 'te'>('en');
+  const [liveResult, setLiveResult] = useState<string | null>(null);
 
   // Dry-run sender state
   const [dryPhone, setDryPhone] = useState('+919900011223');
@@ -87,6 +96,44 @@ export function AdminOutboxPage() {
     onError: (err: any) => toast.error(err.message),
   });
 
+  const liveStatusQ = useQuery({
+    queryKey: ['admin-live-comms-status'],
+    queryFn: getLiveCommsStatus,
+    staleTime: 15_000,
+  });
+
+  const liveWaMut = useMutation({
+    mutationFn: () => sendLiveTestWhatsapp({ phone: livePhone, language: liveLang, includeCardImage: true }),
+    onSuccess: (res) => {
+      setLiveResult(`WhatsApp [${res.delivery.provider} · ${res.delivery.badge}] ID ${res.delivery.messageId} sent to ${res.delivery.to}`);
+      toast.success(`WhatsApp dispatch succeeded (${res.delivery.provider}).`);
+      queryClient.invalidateQueries({ queryKey: ['admin-outbox'] });
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const liveCallMut = useMutation({
+    mutationFn: () => triggerLiveTestVoiceCall({ phone: livePhone, language: liveLang }),
+    onSuccess: (res) => {
+      setLiveResult(`PSTN Voice Call ${res.call.callSid} (${res.call.status}) to ${res.call.to}`);
+      toast.success(`Live voice call queued (${res.call.status}).`);
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
+  const syncWebhooksMut = useMutation({
+    mutationFn: () => syncLiveWebhooks(),
+    onSuccess: (res) => {
+      if (res.skipped) {
+        toast.info(res.reason || 'Webhook auto-sync skipped.');
+      } else {
+        setLiveResult(`Synced Twilio + Meta webhooks to ${res.baseUrl}`);
+        toast.success('Twilio & Meta webhooks synced to live public origin.');
+      }
+    },
+    onError: (err: any) => toast.error(err.message),
+  });
+
   const summary = outboxQ.data?.summary || {};
   const rows = outboxQ.data?.data || [];
 
@@ -114,6 +161,80 @@ export function AdminOutboxPage() {
           <StatCard label="Failed" value={summary.failed || 0} icon={<BellRing size={16} />} />
           <StatCard label="Opted Out / Skipped" value={(summary.stopped || 0) + (summary.skipped || 0)} icon={<MessageSquare size={16} />} />
         </div>
+
+        {/* Live Meta WhatsApp & Twilio PSTN Gateway */}
+        <Card padding="lg" className="space-y-4 clinic-ambient">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <CardTitle>Live WhatsApp Cloud &amp; Twilio Voice Gateway</CardTitle>
+              <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5">
+                Permanent cloud webhook routing for real phone callbacks and PNG Medicine Cards.
+              </p>
+            </div>
+            {liveStatusQ.data && (
+              <div className="flex flex-wrap gap-1.5">
+                <Badge variant={liveStatusQ.data.messagingSimulated ? 'warning' : 'success'}>
+                  <Radio size={11} className="mr-1" />
+                  WhatsApp: {liveStatusQ.data.activeMessagingProvider}
+                </Badge>
+                <Badge variant={liveStatusQ.data.twilioVoiceConfigured ? 'success' : 'warning'}>
+                  <PhoneCall size={11} className="mr-1" />
+                  PSTN Voice: {liveStatusQ.data.twilioVoiceConfigured ? 'Ready' : 'Needs TWILIO_*'}
+                </Badge>
+                <Badge variant={liveStatusQ.data.isPublicHttps ? 'success' : 'warning'}>
+                  <Globe size={11} className="mr-1" />
+                  {liveStatusQ.data.isPublicHttps ? 'HTTPS Public' : 'Local URL'}
+                </Badge>
+              </div>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
+            <div className="space-y-1.5 rounded-xl bg-cream/70 dark:bg-dark-bg p-3 border border-border dark:border-dark-border font-mono text-[11px] break-all text-ink/80 dark:text-dark-ink/80">
+              <p><strong>Twilio Voice:</strong> {liveStatusQ.data?.webhookUrls.twilioVoiceInbound || '/api/v1/webhooks/twilio/voice'}</p>
+              <p><strong>Twilio WhatsApp:</strong> {liveStatusQ.data?.webhookUrls.twilioWhatsappInbound || '/api/v1/webhooks/twilio/whatsapp'}</p>
+              <p><strong>Meta Cloud Webhook:</strong> {liveStatusQ.data?.webhookUrls.metaWhatsappWebhook || '/api/v1/webhooks/meta-whatsapp'}</p>
+            </div>
+
+            <div className="space-y-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <input
+                  value={livePhone}
+                  onChange={(e) => setLivePhone(e.target.value)}
+                  aria-label="Live destination phone number"
+                  placeholder="+919000746870"
+                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-sm"
+                />
+                <select
+                  aria-label="Live test language"
+                  value={liveLang}
+                  onChange={(e) => setLiveLang(e.target.value as any)}
+                  className="px-2.5 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs"
+                >
+                  <option value="en">English (EN)</option>
+                  <option value="hi">हिन्दी (HI)</option>
+                  <option value="te">తెలుగు (TE)</option>
+                </select>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" loading={liveWaMut.isPending} onClick={() => liveWaMut.mutate()} icon={<MessageCircle size={14} />}>
+                  Send Test WhatsApp + PNG Card
+                </Button>
+                <Button size="sm" variant="secondary" loading={liveCallMut.isPending} onClick={() => liveCallMut.mutate()} icon={<PhoneCall size={14} />}>
+                  Place Live AI Voice Call
+                </Button>
+                <Button size="sm" variant="outline" loading={syncWebhooksMut.isPending} onClick={() => syncWebhooksMut.mutate()} icon={<RefreshCw size={14} />}>
+                  Sync Webhooks
+                </Button>
+              </div>
+              {liveResult && (
+                <p className="text-[11px] font-medium text-ink dark:text-dark-ink bg-cream dark:bg-dark-bg px-3 py-1.5 rounded-xl border border-border dark:border-dark-border">
+                  {liveResult}
+                </p>
+              )}
+            </div>
+          </div>
+        </Card>
 
         {/* Interactive Simulators Row */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -329,6 +450,19 @@ export function AdminOutboxPage() {
                       </Badge>
                     </td>
                     <td className="py-2.5 align-top text-right whitespace-nowrap space-x-1">
+                      {(item.visitId?._id || item.visitId || item.metadata?.bookingCode) && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => setWaTarget({
+                            visitId: typeof item.visitId === 'object' ? item.visitId?._id : item.visitId,
+                            bookingCode: item.metadata?.bookingCode,
+                          })}
+                          icon={<MessageCircle size={13} />}
+                        >
+                          Thread
+                        </Button>
+                      )}
                       <Button size="sm" variant="ghost" onClick={() => setSelectedPayload(item)} icon={<Code size={13} />}>
                         Payload
                       </Button>
@@ -363,6 +497,13 @@ export function AdminOutboxPage() {
           </div>
         )}
       </Modal>
+      <WhatsAppThreadModal
+        open={Boolean(waTarget)}
+        onClose={() => setWaTarget(null)}
+        visitId={waTarget?.visitId}
+        bookingCode={waTarget?.bookingCode}
+        staffMode
+      />
     </AppLayout>
   );
 }

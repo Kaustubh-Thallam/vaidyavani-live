@@ -156,6 +156,20 @@ export function LoginPage() {
             Password for all: <code className="bg-ink/5 dark:bg-dark-ink/10 px-1.5 py-0.5 rounded">Demo@1234</code>
           </p>
         </div>
+
+        <p className="mt-4 text-center text-xs text-ink/70 dark:text-dark-ink/70 space-x-2">
+          <Link to="/book" className="hover:text-primary dark:hover:text-dark-primary underline-offset-2 hover:underline">
+            QR &amp; Voice Booking
+          </Link>
+          <span>·</span>
+          <Link to="/simulation" className="hover:text-primary dark:hover:text-dark-primary underline-offset-2 hover:underline">
+            Live Simulation
+          </Link>
+          <span>·</span>
+          <Link to="/architecture" className="hover:text-primary dark:hover:text-dark-primary underline-offset-2 hover:underline">
+            E2E Architecture
+          </Link>
+        </p>
       </div>
 
       <WisprArchitectureModal open={wisprOpen} onClose={() => setWisprOpen(false)} />

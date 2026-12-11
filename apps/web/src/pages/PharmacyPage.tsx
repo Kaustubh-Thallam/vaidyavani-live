@@ -25,6 +25,8 @@ import { QueuePatientItem } from '../components/QueuePatientItem';
 import { ConflictModal, isVersionConflictError } from '../components/ConflictModal';
 import { PillTileSvg, FoodPictogramSvg, SLOT_VISUAL_META } from '../components/meds/PillTileSvg';
 import { SlotBagPrintView } from '../components/print/SlotBagPrintView';
+import { StripToBagGuard } from '../components/StripToBagGuard';
+import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
 import { useAuthStore } from '../lib/auth-store';
 import { useVoiceFields } from '../hooks/useVoiceFields';
 import { useSimVisitFocus } from '../hooks/useSimVisitFocus';
@@ -54,6 +56,7 @@ import {
   Mic,
   Volume2,
   AlertTriangle,
+  MessageCircle,
 } from 'lucide-react';
 
 interface DispenseItem {
@@ -97,6 +100,7 @@ export function PharmacyPage() {
   const queryClient = useQueryClient();
   const navigate = useNavigate();
   const user = useAuthStore((s) => s.user);
+  const [waOpen, setWaOpen] = useState(false);
   const canVerifyFormulary = user?.role === 'pharmacist' || user?.role === 'admin';
   const isAdmin = user?.role === 'admin';
   const kitWorkflowEnabled = user?.hospitalFeatures?.kitWorkflow !== false;
@@ -747,6 +751,14 @@ export function PharmacyPage() {
                       );
                     })}
                   </div>
+                  <div className="mt-4">
+                    <StripToBagGuard
+                      slots={activeScheduleSlots.map((slot) => ({
+                        slot,
+                        items: dispensePlan.schedulePlan.slots[slot] || [],
+                      }))}
+                    />
+                  </div>
                 </Card>
               )}
 
@@ -901,9 +913,17 @@ export function PharmacyPage() {
                             } catch (err: any) { toast.error(err.message); }
                           }}
                         >
-                          Send Care Card (Simulated)
+                          Send Care Card (WhatsApp)
                         </Button>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        icon={<MessageCircle size={14} />}
+                        onClick={() => setWaOpen(true)}
+                      >
+                        WhatsApp Thread
+                      </Button>
                     </div>
                   </div>
                 </Card>
@@ -1042,6 +1062,13 @@ export function PharmacyPage() {
           printedWithUnverifiedOverride={kitPrintData.printedWithUnverifiedOverride}
         />
       )}
+
+      <WhatsAppThreadModal
+        open={waOpen}
+        onClose={() => setWaOpen(false)}
+        visitId={selectedVisit?._id}
+        staffMode
+      />
     </AppLayout>
   );
 }

@@ -12,7 +12,7 @@ import {
   Printer,
   Copy,
 } from 'lucide-react';
-import { Badge, Button, Card, Modal, toast } from './index';
+import { Badge, Button, Card, CardTitle, Modal, toast } from './index';
 import { QrCodeSvg } from './QrCodeSvg';
 import { BarcodeSvg } from './BarcodeSvg';
 import { VoiceCallAgentPanel } from './VoiceCallAgentModal';
@@ -173,10 +173,10 @@ export function PreBookingScanBar({ onCheckedIn }: PreBookingScanBarProps) {
               <ScanLine className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="text-xs sm:text-sm font-bold text-ink dark:text-dark-ink">
-                1-Scan Express Check-In (QR / Code128 Barcode / Voice Pre-Bookings)
-              </h3>
-              <p className="text-[11px] text-ink/75 dark:text-dark-ink/75">
+              <CardTitle className="text-base">
+                1-Scan Express Check-In (QR / Barcode / Voice)
+              </CardTitle>
+              <p className="text-xs text-ink/75 dark:text-dark-ink/75">
                 Scan patient pass to verify, modify or issue OP Token in 2 seconds
               </p>
             </div>
@@ -266,7 +266,7 @@ export function PreBookingScanBar({ onCheckedIn }: PreBookingScanBarProps) {
             </div>
 
             {scanModalData.existingPatient && (
-              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-400/40 px-3 py-2 text-xs text-emerald-900 dark:text-emerald-200">
+              <div className="rounded-xl bg-success-light/60 dark:bg-success/15 border border-success/30 px-3 py-2 text-xs text-success-dark dark:text-emerald-300">
                 Matched Returning Patient UHID: <strong>{scanModalData.existingPatient.uhid}</strong> ({scanModalData.existingPatient.name}). History preserved automatically!
               </div>
             )}
@@ -397,17 +397,17 @@ export function PreBookingScanBar({ onCheckedIn }: PreBookingScanBarProps) {
         title="Clinic Entrance QR Appointment Poster"
       >
         <div className="flex flex-col items-center text-center space-y-4 py-2">
-          <div className="rounded-2xl border-2 border-[#0B4F44]/25 bg-[#FFFCE8] p-5 text-[#17201D]">
-            <p className="font-display text-lg font-bold text-[#0B4F44] mb-1">
+          <div className="rounded-card border border-primary/25 bg-cream p-5 text-ink">
+            <p className="font-display text-lg font-bold text-primary mb-1">
               Scan QR to Book Your OP Token!
             </p>
-            <p className="text-xs text-[#17201D]/70 mb-3">
+            <p className="text-xs text-ink/75 mb-3">
               Skip the registration line · English / हिन्दी / తెలుగు · WhatsApp Updates
             </p>
-            <div className="inline-block bg-white p-3 rounded-2xl border border-black/10">
+            <div className="inline-block bg-white p-3 rounded-xl border border-border">
               <QrCodeSvg value={originBookUrl} size={200} label="Clinic Entrance QR Code" />
             </div>
-            <p className="font-mono text-[11px] mt-2 select-all text-[#0B4F44] font-bold">
+            <p className="font-mono text-[11px] mt-2 select-all text-primary font-semibold">
               {originBookUrl}
             </p>
           </div>

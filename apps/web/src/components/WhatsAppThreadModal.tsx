@@ -168,21 +168,21 @@ export function WhatsAppThreadModal({
                     {msg.message}
                   </p>
                   {msg.status === 'failed' && msg.lastError && (
-                    <p className="mt-1.5 rounded-lg bg-rose-50 dark:bg-rose-950/40 border border-rose-300 dark:border-rose-700/60 px-2.5 py-1.5 text-[11px] font-medium text-rose-800 dark:text-rose-200">
+                    <p className="mt-1.5 rounded-xl bg-danger-light dark:bg-danger/20 border border-danger/30 px-2.5 py-1.5 text-[11px] font-medium text-danger-dark dark:text-red-300">
                       Delivery note: {msg.lastError}
                     </p>
                   )}
 
                   {isMedCard && cardUrl && (
-                    <div className="mt-2 rounded-lg border border-border/60 dark:border-white/10 bg-[#FFFCE8] p-2">
-                      <p className="text-[10px] font-semibold text-[#0B4F44] mb-1">
+                    <div className="mt-2 rounded-xl border border-border dark:border-dark-border bg-cream dark:bg-dark-bg p-2">
+                      <p className="text-[10px] font-semibold text-primary dark:text-dark-primary mb-1">
                         Pictorial Medicine Card (Audio &amp; Visual Schedule)
                       </p>
                       <img
                         src={cardUrl}
                         alt="Pictorial Medicine Schedule Card"
                         loading="lazy"
-                        className="w-full rounded border border-black/10 bg-white"
+                        className="w-full rounded-lg border border-border bg-white"
                       />
                     </div>
                   )}
@@ -194,7 +194,7 @@ export function WhatsAppThreadModal({
                           href={trackerUrl}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#075E54] dark:text-[#5FD4C0] font-semibold hover:underline"
+                          className="inline-flex items-center gap-1 text-primary dark:text-dark-primary font-semibold hover:underline"
                         >
                           Live Turn Tracker <ExternalLink className="w-2.5 h-2.5" />
                         </a>
@@ -204,7 +204,7 @@ export function WhatsAppThreadModal({
                           href={hubUrl?.startsWith('/m/') ? hubUrl : `/m/${data.medicineCode}`}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex items-center gap-1 text-[#075E54] dark:text-[#5FD4C0] font-semibold hover:underline"
+                          className="inline-flex items-center gap-1 text-primary dark:text-dark-primary font-semibold hover:underline"
                         >
                           Medicine Hub Guide <ExternalLink className="w-2.5 h-2.5" />
                         </a>
@@ -212,7 +212,7 @@ export function WhatsAppThreadModal({
                     </div>
                     <span className="inline-flex items-center gap-1">
                       {fmtMsgTime(msg.sentAt || msg.createdAt)}
-                      <CheckCheck className={`w-3 h-3 ${msg.status === 'failed' ? 'text-rose-500' : 'text-sky-500'}`} />
+                      <CheckCheck className={`w-3 h-3 ${msg.status === 'failed' ? 'text-danger' : 'text-info'}`} />
                     </span>
                   </div>
                 </div>

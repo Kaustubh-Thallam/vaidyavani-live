@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { PhoneCall, PhoneOff, Mic, MicOff, Send, Volume2, VolumeX, CheckCircle2, Sparkles, RotateCcw, PhoneIncoming } from 'lucide-react';
 import { Button } from './Button';
 import { Badge } from './Badge';
+import { LanguageSwitcher } from './LanguageSwitcher';
 import { QrCodeSvg } from './QrCodeSvg';
 import { BarcodeSvg } from './BarcodeSvg';
 import { requestPublicVoiceCallback, sendVoiceBookingTurn } from '../lib/api-actions';
@@ -308,9 +309,9 @@ export function VoiceCallAgentPanel({
   return (
     <div className="space-y-4">
       {/* Free India-Friendly PSTN Callback Box + Helpline Info */}
-      <div className="rounded-xl border border-[#0B4F44]/25 dark:border-[#5FD4C0]/30 bg-cream/80 dark:bg-dark-bg/80 p-3.5 space-y-2">
+      <div className="rounded-xl border border-primary/20 dark:border-dark-primary/25 bg-cream/80 dark:bg-dark-bg p-3.5 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#0B4F44] dark:text-[#5FD4C0]">
+          <div className="flex items-center gap-2 text-xs font-semibold text-primary dark:text-dark-primary">
             <PhoneIncoming className="w-4 h-4 shrink-0" />
             <span>Free AI Phone Call — We Ring Your Mobile (₹0 India Carrier Cost)</span>
           </div>
@@ -342,21 +343,21 @@ export function VoiceCallAgentPanel({
           </Button>
         </div>
         {callbackMsg && (
-          <p className="text-[11px] font-semibold text-emerald-800 dark:text-emerald-300">{callbackMsg}</p>
+          <p className="text-[11px] font-medium text-success-dark dark:text-emerald-300">{callbackMsg}</p>
         )}
         {callbackErr && (
-          <p className="text-[11px] font-semibold text-amber-800 dark:text-amber-300">{callbackErr}</p>
+          <p className="text-[11px] font-medium text-warning-dark dark:text-amber-300">{callbackErr}</p>
         )}
       </div>
 
       {/* Top Call Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary dark:bg-dark-primary/20 text-white dark:text-dark-ink px-4 py-3 border border-primary/20 dark:border-dark-primary/40">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-primary dark:bg-dark-primary/20 text-white dark:text-dark-ink px-4 py-3 border border-primary/20 dark:border-dark-primary/35">
         <div className="flex items-center gap-2.5">
-          <div className={`w-9 h-9 rounded-full flex items-center justify-center ${listening ? 'bg-rose-500 animate-pulse' : 'bg-white/20 dark:bg-dark-primary/30'}`}>
+          <div className={`w-9 h-9 rounded-full flex items-center justify-center ${listening ? 'bg-danger animate-pulse' : 'bg-white/20 dark:bg-dark-primary/30'}`}>
             <PhoneCall className="w-4 h-4" />
           </div>
           <div>
-            <p className="text-sm font-bold">
+            <p className="text-sm font-semibold">
               Automated Voice Calling OP Agent {hospitalName ? `· ${hospitalName}` : ''}
             </p>
             <p className="text-[11px] opacity-85">
@@ -365,20 +366,7 @@ export function VoiceCallAgentPanel({
           </div>
         </div>
         <div className="flex items-center gap-1.5">
-          {(['en', 'hi', 'te'] as const).map((lng) => (
-            <button
-              key={lng}
-              type="button"
-              onClick={() => setLanguage(lng)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold transition ${
-                language === lng
-                  ? 'bg-white text-primary dark:bg-dark-primary dark:text-[#0F1A17]'
-                  : 'bg-white/15 hover:bg-white/25'
-              }`}
-            >
-              {lng === 'en' ? 'EN' : lng === 'hi' ? 'हिन्दी' : 'తెలుగు'}
-            </button>
-          ))}
+          <LanguageSwitcher value={language} onChange={setLanguage} />
           <button
             type="button"
             onClick={() => setTtsEnabled((v) => !v)}
@@ -415,7 +403,7 @@ export function VoiceCallAgentPanel({
         ].map((slot) => (
           <div
             key={slot.k}
-            className="rounded-lg border border-border dark:border-dark-border bg-white/80 dark:bg-dark-card px-2.5 py-1.5"
+            className="rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1.5"
           >
             <p className="text-[10px] uppercase tracking-wider text-ink/75 dark:text-dark-ink/75">{slot.k}</p>
             <p className="font-semibold text-ink dark:text-dark-ink truncate">{slot.v}</p>
@@ -424,7 +412,7 @@ export function VoiceCallAgentPanel({
       </div>
 
       {/* Call Dialog Transcript */}
-      <div className="max-h-60 overflow-y-auto rounded-xl border border-border dark:border-dark-border bg-cream/50 dark:bg-dark-bg/70 p-3 space-y-2">
+      <div className="max-h-60 overflow-y-auto rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg p-3 space-y-2">
         {messages.map((m) => (
           <div
             key={m.id}
@@ -433,11 +421,11 @@ export function VoiceCallAgentPanel({
             <div
               className={`max-w-[85%] rounded-2xl px-3.5 py-2 text-xs leading-relaxed ${
                 m.role === 'caller'
-                  ? 'bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17] rounded-br-sm'
+                  ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg rounded-br-sm'
                   : 'bg-white dark:bg-dark-card border border-border dark:border-dark-border text-ink dark:text-dark-ink rounded-bl-sm'
               }`}
             >
-              <span className="block text-[9px] font-bold uppercase opacity-70 mb-0.5">
+              <span className="block text-[9px] font-semibold uppercase opacity-70 mb-0.5">
                 {m.role === 'caller' ? 'Caller Voice' : 'VaidyaVani AI Voice Desk'}
               </span>
               {m.text}
@@ -447,23 +435,23 @@ export function VoiceCallAgentPanel({
       </div>
 
       {errorMsg && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-200">
+        <div className="rounded-xl border border-warning/40 bg-warning-light/60 dark:bg-warning/15 px-3 py-2 text-xs text-warning-dark dark:text-amber-300">
           {errorMsg}
         </div>
       )}
 
       {/* Booked Success Card with QR + Barcode */}
       {bookedResult?.appointment ? (
-        <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-50/70 dark:bg-emerald-950/25 p-4 space-y-3">
+        <div className="rounded-card border border-success/40 bg-success-light/50 dark:bg-success/15 p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-300 font-bold text-sm">
+            <div className="flex items-center gap-2 text-success-dark dark:text-emerald-300 font-semibold text-sm">
               <CheckCircle2 className="w-5 h-5" />
               <span>Voice OP Booking Confirmed · Code {bookedResult.appointment.bookingCode}</span>
             </div>
             {bookedResult.demoOtp && <Badge variant="success">OTP: {bookedResult.demoOtp}</Badge>}
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <div className="bg-white p-2 rounded-xl border border-emerald-200">
+            <div className="bg-white p-2 rounded-xl border border-border">
               <QrCodeSvg value={qrAbsoluteUrl} size={112} label="Booking Pass QR" />
             </div>
             <div className="space-y-2 flex-1 min-w-[210px]">
@@ -475,7 +463,7 @@ export function VoiceCallAgentPanel({
               <div className="flex flex-wrap gap-2">
                 <a
                   href={bookedResult.qrPayload}
-                  className="inline-flex items-center gap-1 rounded-lg bg-primary text-white px-3 py-1.5 text-xs font-semibold hover:opacity-90"
+                  className="inline-flex items-center gap-1 rounded-xl bg-primary text-white dark:bg-dark-primary dark:text-dark-bg px-3 py-1.5 text-xs font-semibold hover:opacity-90"
                 >
                   Open Booking Pass
                 </a>
@@ -496,7 +484,7 @@ export function VoiceCallAgentPanel({
         <>
           {/* Quick Interactive Voice Samples */}
           <div className="space-y-1.5">
-            <p className="text-[11px] font-semibold text-ink/75 dark:text-dark-ink/75 flex items-center gap-1">
+            <p className="text-[11px] font-medium text-ink/75 dark:text-dark-ink/75 flex items-center gap-1">
               <Sparkles className="w-3.5 h-3.5 text-primary dark:text-dark-primary" />
               Tap to simulate spoken caller phrase (or use Microphone / type below):
             </p>
@@ -507,7 +495,7 @@ export function VoiceCallAgentPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => submitTurn(s.text)}
-                  className="rounded-lg border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1 text-[11px] font-medium text-ink dark:text-dark-ink hover:border-primary transition"
+                  className="rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1 text-[11px] font-medium text-ink dark:text-dark-ink hover:border-primary/50 transition"
                 >
                   {s.label}
                 </button>
@@ -517,7 +505,7 @@ export function VoiceCallAgentPanel({
                   type="button"
                   disabled={busy}
                   onClick={() => submitTurn('Yes confirm my appointment', true)}
-                  className="rounded-lg bg-emerald-600 text-white px-2.5 py-1 text-[11px] font-bold"
+                  className="rounded-xl bg-primary text-white dark:bg-dark-primary dark:text-dark-bg px-2.5 py-1 text-[11px] font-semibold"
                 >
                   Say &ldquo;Yes, Confirm Booking&rdquo;
                 </button>

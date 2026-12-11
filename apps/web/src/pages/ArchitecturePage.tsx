@@ -17,7 +17,8 @@ import {
   ArrowRight,
   Layers,
 } from 'lucide-react';
-import { Badge, Card } from '../components';
+import { Badge, Button, Card, CardTitle } from '../components';
+import { VaidyaPublicShell } from '../components/VaidyaPublicShell';
 
 interface ArchStage {
   id: string;
@@ -199,44 +200,42 @@ export default function ArchitecturePage() {
   const selected = E2E_STAGES.find((s) => s.id === selectedId) || E2E_STAGES[0];
 
   return (
-    <div className="min-h-screen bg-[#FFFCE8] dark:bg-[#0F1A17] text-[#17201D] dark:text-[#ECF5F1] px-4 py-6 sm:px-8">
-      <div className="max-w-6xl mx-auto space-y-8">
-        {/* Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0B4F44]/15 dark:border-[#5FD4C0]/20 bg-white/90 dark:bg-[#172521] p-6 shadow-sm">
-          <div>
-            <Badge variant="info">Judge Walkthrough · Complete E2E Blueprint</Badge>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#0B4F44] dark:text-[#5FD4C0] mt-2">
-              VaidyaVani V2.1 End-to-End Architecture &amp; Feature Catalog
-            </h1>
-            <p className="text-sm text-ink/70 dark:text-dark-ink/70 mt-1 max-w-2xl">
-              Built for automated OPD flow from patient pre-arrival voice/QR booking through safety-checked clinical AI, error-proof pharmacy bags, and WhatsApp visual guidance.
+    <VaidyaPublicShell
+      title="VaidyaVani V2.1 End-to-End Architecture & Feature Catalog"
+      subtitle="Voice & QR pre-booking through safety-checked clinical AI, Dawa Saathi bags & WhatsApp guidance"
+      badgeText="Judge Walkthrough"
+    >
+      <div className="space-y-8">
+        <Card padding="md" className="flex flex-wrap items-center justify-between gap-4">
+          <div className="space-y-1 max-w-2xl">
+            <CardTitle>Automated OPD Flow &amp; Fail-Safe Design</CardTitle>
+            <p className="text-xs text-ink/75 dark:text-dark-ink/75">
+              Built on deterministic safety rules, encrypted PII blind indexing, Socket.IO real-time queues, and WhatsApp visual Medicine Cards.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Link
-              to="/showcase"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] px-4 py-2 text-xs font-bold shadow-sm hover:opacity-90"
-            >
-              Open Read-Only Showcase <ArrowRight className="w-3.5 h-3.5" />
+            <Link to="/showcase">
+              <Button size="sm" variant="primary" icon={<ArrowRight className="w-3.5 h-3.5" />}>
+                Open Read-Only Showcase
+              </Button>
             </Link>
-            <Link
-              to="/book"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-border dark:border-dark-border px-4 py-2 text-xs font-bold hover:bg-black/5 dark:hover:bg-white/5"
-            >
-              Try Patient Booking
+            <Link to="/book">
+              <Button size="sm" variant="secondary">
+                Try Patient Booking
+              </Button>
             </Link>
           </div>
-        </header>
+        </Card>
 
         {/* Visual Interactive E2E Flow Diagram */}
         <section aria-labelledby="e2e-flow-heading" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="e2e-flow-heading" className="font-display text-xl font-bold flex items-center gap-2">
-              <Layers className="w-5 h-5 text-[#0B4F44] dark:text-[#5FD4C0]" />
+            <h2 id="e2e-flow-heading" className="font-display text-xl font-semibold flex items-center gap-2">
+              <Layers className="w-5 h-5 text-primary dark:text-dark-primary" />
               6-Stage Automated OPD Pipeline (Click Any Stage to Inspect)
             </h2>
             <span className="text-xs text-ink/75 dark:text-dark-ink/75">
-              Socket.IO real-time sync + WhatsApp updates triggered at every arrow
+              Socket.IO real-time sync + WhatsApp updates triggered at every stage
             </span>
           </div>
 
@@ -249,23 +248,25 @@ export default function ArchitecturePage() {
                   key={stage.id}
                   type="button"
                   onClick={() => setSelectedId(stage.id)}
-                  className={`relative text-left rounded-2xl border p-4 transition-all ${
+                  className={`relative text-left rounded-card border p-4 transition-all shadow-card ${
                     isSelected
-                      ? 'border-[#0B4F44] bg-[#0B4F44] text-white dark:border-[#5FD4C0] dark:bg-[#5FD4C0] dark:text-[#0F1A17] shadow-md -translate-y-0.5'
-                      : 'border-border dark:border-dark-border bg-white dark:bg-[#172521] hover:border-[#0B4F44]/50'
+                      ? 'border-primary bg-primary/10 text-ink dark:border-dark-primary dark:bg-dark-primary/15 dark:text-dark-ink'
+                      : 'border-border dark:border-dark-border bg-white dark:bg-dark-card hover:border-primary/40'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-2">
-                    <span className="font-mono text-xs font-bold opacity-75">STAGE {stage.step}</span>
-                    <Icon className="w-4 h-4" />
+                    <span className="font-mono text-xs font-semibold text-primary dark:text-dark-primary">
+                      STAGE {stage.step}
+                    </span>
+                    <Icon className="w-4 h-4 text-primary dark:text-dark-primary" />
                   </div>
-                  <p className="font-bold text-sm leading-snug">{stage.title}</p>
-                  <p className={`text-[11px] mt-1 ${isSelected ? 'opacity-90' : 'text-ink/75 dark:text-dark-ink/75'}`}>
+                  <p className="font-semibold text-sm leading-snug">{stage.title}</p>
+                  <p className="text-[11px] mt-1 text-ink/75 dark:text-dark-ink/75">
                     {stage.actor}
                   </p>
                   {idx < E2E_STAGES.length - 1 && (
                     <ArrowRight
-                      className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-[#0B4F44] dark:text-[#5FD4C0] bg-[#FFFCE8] dark:bg-[#0F1A17] rounded-full"
+                      className="hidden lg:block absolute -right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-primary dark:text-dark-primary bg-cream dark:bg-dark-bg rounded-full"
                       aria-hidden="true"
                     />
                   )}
@@ -275,14 +276,14 @@ export default function ArchitecturePage() {
           </div>
 
           {/* Selected Stage Detail Inspector */}
-          <Card className="p-6 border-2 border-[#0B4F44]/20 dark:border-[#5FD4C0]/25 space-y-4">
+          <Card padding="lg" className="border-primary/20 dark:border-dark-primary/25 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <span className="text-xs font-mono font-bold text-[#0B4F44] dark:text-[#5FD4C0]">
+                <span className="text-xs font-mono font-semibold text-primary dark:text-dark-primary">
                   STAGE {selected.step} · {selected.actor.toUpperCase()}
                 </span>
-                <h3 className="font-display text-xl font-bold mt-0.5">{selected.title}</h3>
-                <p className="text-xs text-ink/70 dark:text-dark-ink/70">{selected.subtitle}</p>
+                <CardTitle className="mt-0.5">{selected.title}</CardTitle>
+                <p className="text-xs text-ink/75 dark:text-dark-ink/75">{selected.subtitle}</p>
               </div>
               <Badge variant="success">{selected.techBadge}</Badge>
             </div>
@@ -290,9 +291,9 @@ export default function ArchitecturePage() {
               {selected.highlights.map((item) => (
                 <li
                   key={item}
-                  className="flex items-start gap-2 rounded-xl border border-border dark:border-dark-border bg-[#FFFCE8]/70 dark:bg-dark-bg/60 p-3 text-xs leading-relaxed"
+                  className="flex items-start gap-2 rounded-xl border border-border dark:border-dark-border bg-cream/70 dark:bg-dark-bg p-3 text-xs leading-relaxed"
                 >
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0 mt-0.5" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -300,7 +301,7 @@ export default function ArchitecturePage() {
             <div className="flex justify-end">
               <Link
                 to={selected.route}
-                className="inline-flex items-center gap-1 text-xs font-bold text-[#0B4F44] dark:text-[#5FD4C0] hover:underline"
+                className="inline-flex items-center gap-1 text-xs font-semibold text-primary dark:text-dark-primary hover:underline"
               >
                 Open Live Module ({selected.route}) &rarr;
               </Link>
@@ -310,10 +311,10 @@ export default function ArchitecturePage() {
 
         {/* System Stack & Resilience Layers Diagram */}
         <section className="space-y-3">
-          <h2 className="font-display text-xl font-bold">System Stack, Automation &amp; Security Diagram</h2>
+          <h2 className="font-display text-xl font-semibold">System Stack, Automation &amp; Security Diagram</h2>
           <div className="grid gap-4 md:grid-cols-4">
-            <Card className="p-4 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-sm text-[#0B4F44] dark:text-[#5FD4C0]">
+            <Card padding="md" className="space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-sm text-primary dark:text-dark-primary">
                 <Smartphone className="w-4 h-4" />
                 <span>Edge &amp; Mobile Clients</span>
               </div>
@@ -321,8 +322,8 @@ export default function ArchitecturePage() {
                 React 19 + Vite lazy route chunks + Service Worker + Single-File Mobile APK HTML (<code>vaidyavani-mobile.html</code>) using Bearer JWT + Web Speech API + Code128B SVG.
               </p>
             </Card>
-            <Card className="p-4 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-sm text-[#0B4F44] dark:text-[#5FD4C0]">
+            <Card padding="md" className="space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-sm text-primary dark:text-dark-primary">
                 <Server className="w-4 h-4" />
                 <span>Stateless Express API Tier</span>
               </div>
@@ -330,8 +331,8 @@ export default function ArchitecturePage() {
                 Node 24 TypeScript API with Brotli/Gzip compression, Redis/TTL response caching, Socket.IO real-time sync, Helmet CSP, RBAC + CSRF, and W3C <code>traceparent</code> telemetry.
               </p>
             </Card>
-            <Card className="p-4 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-sm text-[#0B4F44] dark:text-[#5FD4C0]">
+            <Card padding="md" className="space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-sm text-primary dark:text-dark-primary">
                 <Brain className="w-4 h-4" />
                 <span>Hybrid AI + Safety Gate</span>
               </div>
@@ -339,8 +340,8 @@ export default function ArchitecturePage() {
                 Local Ollama SSE streaming (auto-discovered models) + zero-key deterministic EN/HI/TE voice &amp; clinical rules. Every Rx passes mandatory deterministic <code>422 SAFETY_BLOCK</code>.
               </p>
             </Card>
-            <Card className="p-4 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-sm text-[#0B4F44] dark:text-[#5FD4C0]">
+            <Card padding="md" className="space-y-2">
+              <div className="flex items-center gap-2 font-semibold text-sm text-primary dark:text-dark-primary">
                 <Database className="w-4 h-4" />
                 <span>Encrypted Persistence</span>
               </div>
@@ -354,26 +355,26 @@ export default function ArchitecturePage() {
         {/* Complete Feature Matrix */}
         <section aria-labelledby="feature-catalog-heading" className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 id="feature-catalog-heading" className="font-display text-xl font-bold flex items-center gap-2">
-              <Zap className="w-5 h-5 text-[#0B4F44] dark:text-[#5FD4C0]" />
+            <h2 id="feature-catalog-heading" className="font-display text-xl font-semibold flex items-center gap-2">
+              <Zap className="w-5 h-5 text-primary dark:text-dark-primary" />
               Complete Application Feature List
             </h2>
             <div className="flex items-center gap-2 text-xs text-ink/75 dark:text-dark-ink/75">
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
+              <ShieldCheck className="w-4 h-4 text-success" />
               <span>DPDP Consent &amp; Role-Based Access Across All Desks</span>
             </div>
           </div>
 
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {FEATURE_CATEGORIES.map((cat) => (
-              <Card key={cat.role} className={`p-5 border-t-4 ${cat.accent} space-y-3`}>
-                <h3 className="font-display text-base font-bold text-[#0B4F44] dark:text-[#5FD4C0]">
+              <Card key={cat.role} padding="md" className="space-y-3">
+                <CardTitle className="text-base text-primary dark:text-dark-primary">
                   {cat.role}
-                </h3>
+                </CardTitle>
                 <ul className="space-y-2">
                   {cat.items.map((feat) => (
                     <li key={feat} className="flex items-start gap-2 text-xs leading-relaxed text-ink/85 dark:text-dark-ink/85">
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                      <CheckCircle2 className="w-3.5 h-3.5 text-success shrink-0 mt-0.5" />
                       <span>{feat}</span>
                     </li>
                   ))}
@@ -383,6 +384,6 @@ export default function ArchitecturePage() {
           </div>
         </section>
       </div>
-    </div>
+    </VaidyaPublicShell>
   );
 }

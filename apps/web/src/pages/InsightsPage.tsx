@@ -587,6 +587,44 @@ export function InsightsPage() {
                 )}
               </Card>
             )}
+
+            {sysMetrics?.rum && (
+              <Card padding="lg" className="mt-6">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <div>
+                    <CardTitle>Real User Speed (RUM Web Vitals &amp; Cache)</CardTitle>
+                    <p className="text-xs text-ink/75 dark:text-dark-ink/75">
+                      Captured from real client browsers &amp; server response telemetry
+                    </p>
+                  </div>
+                  <Badge variant="info">
+                    Cache: {sysMetrics.cache?.backend || 'memory'} ({sysMetrics.cache?.entries ?? 0} keys)
+                  </Badge>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+                  <div className="rounded-xl border border-border dark:border-dark-border p-3">
+                    <p className="text-ink/75 dark:text-dark-ink/75">LCP (p75)</p>
+                    <p className="font-bold text-base mt-0.5">{sysMetrics.rum.lcpP75Ms != null ? `${sysMetrics.rum.lcpP75Ms} ms` : 'Waiting'}</p>
+                  </div>
+                  <div className="rounded-xl border border-border dark:border-dark-border p-3">
+                    <p className="text-ink/75 dark:text-dark-ink/75">INP (p75)</p>
+                    <p className="font-bold text-base mt-0.5">{sysMetrics.rum.inpP75Ms != null ? `${sysMetrics.rum.inpP75Ms} ms` : 'Waiting'}</p>
+                  </div>
+                  <div className="rounded-xl border border-border dark:border-dark-border p-3">
+                    <p className="text-ink/75 dark:text-dark-ink/75">CLS (p75)</p>
+                    <p className="font-bold text-base mt-0.5">{sysMetrics.rum.clsP75 != null ? sysMetrics.rum.clsP75 : 'Waiting'}</p>
+                  </div>
+                  <div className="rounded-xl border border-border dark:border-dark-border p-3">
+                    <p className="text-ink/75 dark:text-dark-ink/75">TTFB (p75)</p>
+                    <p className="font-bold text-base mt-0.5">{sysMetrics.rum.ttfbP75Ms != null ? `${sysMetrics.rum.ttfbP75Ms} ms` : 'Waiting'}</p>
+                  </div>
+                  <div className="rounded-xl border border-border dark:border-dark-border p-3">
+                    <p className="text-ink/75 dark:text-dark-ink/75">RUM Samples</p>
+                    <p className="font-bold text-base mt-0.5">{sysMetrics.rum.sampleCount ?? 0}</p>
+                  </div>
+                </div>
+              </Card>
+            )}
           </>
         )}
       </div>

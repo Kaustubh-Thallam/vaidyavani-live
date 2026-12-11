@@ -27,6 +27,8 @@ import { LowConfidenceGate } from '../components/LowConfidenceGate';
 import { QueuePatientItem } from '../components/QueuePatientItem';
 import { ConflictModal, isVersionConflictError } from '../components/ConflictModal';
 import { PrescriptionPrintView } from '../components/print/PrescriptionPrintView';
+import { DoctorCabinControlBar } from '../components/DoctorCabinControlBar';
+import { DoctorAiAdvisorCard } from '../components/DoctorAiAdvisorCard';
 import { GlassShatter } from '../motion';
 import { useAuthStore } from '../lib/auth-store';
 import { useVoiceFields } from '../hooks/useVoiceFields';
@@ -555,6 +557,9 @@ export function DoctorPage() {
     >
       <div className="no-print">
         <ClinicalDisclaimer />
+        <div className="mt-4">
+          <DoctorCabinControlBar currentDoctorId={user?.id} />
+        </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
           {/* Left Queue */}
           <div className="lg:col-span-3 space-y-3">
@@ -866,6 +871,29 @@ export function DoctorPage() {
                   <FieldRow label="Diagnosis" field="diagnosis" value={diagnosis} onChange={setDiagnosis}
                     confidence={vf.confidence.diagnosis} isAiFilled={vf.aiFilled.diagnosis} onEdited={vf.markEdited}
                     placeholder="Working diagnosis" />
+
+                  <DoctorAiAdvisorCard
+                    visitId={selectedVisit._id}
+                    complaint={complaint}
+                    onApplyDiagnosis={(dx) => setDiagnosis(dx)}
+                    onApplyLabs={(labs) => setLabOrders((prev) => Array.from(new Set([...prev, ...labs])))}
+                    onApplyMedications={(suggested) =>
+                      setMeds(
+                        suggested.map((sm: any) => ({
+                          drugCode: sm.drugCode || '',
+                          name: sm.name || '',
+                          doseMg: String(sm.doseMg ?? 500),
+                          frequency: sm.frequency || 'BD',
+                          days: String(sm.days ?? 3),
+                          instructions: sm.instructions || 'After food',
+                          dosageForm: sm.dosageForm || 'tablet',
+                          quantityPerDose: String(sm.quantityPerDose ?? '1'),
+                          unit: sm.unit || 'tablet',
+                          foodRelation: sm.foodRelation || 'after_food',
+                        })),
+                      )
+                    }
+                  />
 
                   <div>
                     <div className="flex items-center justify-between mb-2">

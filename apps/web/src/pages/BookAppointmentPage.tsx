@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams, useSearchParams, Link } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
   QrCode,
@@ -15,7 +15,8 @@ import {
   Printer,
   Volume2,
 } from 'lucide-react';
-import { Badge, Button, Card, CardSkeleton, Skeleton } from '../components';
+import { Badge, Button, Card, CardSkeleton, CardTitle, LanguageSwitcher, Skeleton } from '../components';
+import { VaidyaPublicShell } from '../components/VaidyaPublicShell';
 import { QrCodeSvg } from '../components/QrCodeSvg';
 import { BarcodeSvg } from '../components/BarcodeSvg';
 import { VoiceCallAgentPanel } from '../components/VoiceCallAgentModal';
@@ -201,54 +202,22 @@ export default function BookAppointmentPage() {
       : activePassAppt?.bookingCode || '';
 
   return (
-    <div className="min-h-screen bg-[#FFFCE8] dark:bg-[#0F1A17] text-[#17201D] dark:text-[#ECF5F1] px-4 py-6 sm:px-6">
-      <div className="max-w-5xl mx-auto space-y-6">
-        {/* Top Clinic Header */}
-        <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#0B4F44]/15 dark:border-[#5FD4C0]/20 bg-white/90 dark:bg-[#172521] px-5 py-4 shadow-sm">
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] font-bold">
-                V
-              </span>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#0B4F44] dark:text-[#5FD4C0]">
-                {hospital ? hospital.name : 'VaidyaVani Express OP Booking'}
-              </h1>
-            </div>
-            <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-1">
-              Scan QR or Speak in English / हिन्दी / తెలుగు · Zero app download · Instant WhatsApp updates
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/showcase"
-              className="rounded-lg border border-border dark:border-dark-border px-3 py-1.5 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5"
-            >
-              Demo Showcase
-            </Link>
-            <Link
-              to="/architecture"
-              className="rounded-lg border border-border dark:border-dark-border px-3 py-1.5 text-xs font-semibold hover:bg-black/5 dark:hover:bg-white/5"
-            >
-              Architecture
-            </Link>
-            <Link
-              to="/login"
-              className="rounded-lg bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] px-3 py-1.5 text-xs font-bold"
-            >
-              Staff Portal
-            </Link>
-          </div>
-        </header>
-
+    <VaidyaPublicShell
+      title={hospital ? hospital.name : 'VaidyaVani Express OP Booking'}
+      subtitle="Scan QR or Speak in English / हिन्दी / తెలుగు · Instant WhatsApp pass & live updates"
+      badgeText="Express OP"
+      maxWidthClass="max-w-5xl"
+    >
+      <div className="space-y-6">
         {/* Mode Switcher */}
-        <div className="grid grid-cols-3 gap-2 rounded-2xl border border-border dark:border-dark-border bg-white/80 dark:bg-[#172521] p-1.5">
+        <Card padding="none" className="p-1.5 grid grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setActiveTab('qr')}
-            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-medium transition ${
               activeTab === 'qr'
-                ? 'bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] shadow-sm'
-                : 'text-ink/70 dark:text-dark-ink/70 hover:bg-black/5 dark:hover:bg-white/5'
+                ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg shadow-sm font-semibold'
+                : 'text-ink/75 dark:text-dark-ink/75 hover:bg-ink/5 dark:hover:bg-dark-ink/10'
             }`}
           >
             <QrCode className="w-4 h-4" />
@@ -257,10 +226,10 @@ export default function BookAppointmentPage() {
           <button
             type="button"
             onClick={() => setActiveTab('voice')}
-            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-medium transition ${
               activeTab === 'voice'
-                ? 'bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] shadow-sm'
-                : 'text-ink/70 dark:text-dark-ink/70 hover:bg-black/5 dark:hover:bg-white/5'
+                ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg shadow-sm font-semibold'
+                : 'text-ink/75 dark:text-dark-ink/75 hover:bg-ink/5 dark:hover:bg-dark-ink/10'
             }`}
           >
             <PhoneCall className="w-4 h-4" />
@@ -269,16 +238,16 @@ export default function BookAppointmentPage() {
           <button
             type="button"
             onClick={() => setActiveTab('status')}
-            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-bold transition ${
+            className={`flex items-center justify-center gap-2 rounded-xl py-2.5 text-xs sm:text-sm font-medium transition ${
               activeTab === 'status'
-                ? 'bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17] shadow-sm'
-                : 'text-ink/70 dark:text-dark-ink/70 hover:bg-black/5 dark:hover:bg-white/5'
+                ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg shadow-sm font-semibold'
+                : 'text-ink/75 dark:text-dark-ink/75 hover:bg-ink/5 dark:hover:bg-dark-ink/10'
             }`}
           >
             <CheckCircle2 className="w-4 h-4" />
             <span>My Pass &amp; Check-In</span>
           </button>
-        </div>
+        </Card>
 
         {/* Loading Skeleton */}
         {rosterQuery.isLoading ? (
@@ -287,7 +256,7 @@ export default function BookAppointmentPage() {
             <CardSkeleton />
           </div>
         ) : activeTab === 'voice' ? (
-          <Card className="p-5">
+          <Card padding="md">
             <VoiceCallAgentPanel
               hospitalId={hospital?.id}
               hospitalName={hospital?.name}
@@ -304,33 +273,33 @@ export default function BookAppointmentPage() {
           </Card>
         ) : activeTab === 'status' ? (
           <div className="space-y-4">
-            <Card className="p-5 space-y-4">
-              <h2 className="font-display text-lg font-bold">Check QR / Voice Booking Status</h2>
+            <Card padding="md" className="space-y-4">
+              <CardTitle>Check QR / Voice Booking Status</CardTitle>
               <div className="flex flex-wrap gap-2">
                 <input
                   type="text"
                   value={lookupCode}
                   onChange={(e) => setLookupCode(e.target.value)}
                   placeholder="Enter booking code (e.g. QRBK2026) or VV-BK-..."
-                  className="flex-1 min-w-[200px] rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3.5 py-2 text-sm font-mono"
+                  className="flex-1 min-w-[200px] rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3.5 py-2 text-sm font-mono"
                 />
                 <Button onClick={() => loadStatus(lookupCode)}>Find Booking</Button>
               </div>
               {statusError && (
-                <p className="text-xs font-semibold text-rose-600 dark:text-rose-400">{statusError}</p>
+                <p className="text-xs font-semibold text-danger-dark dark:text-red-300">{statusError}</p>
               )}
             </Card>
 
             {statusResult?.appointment && (
-              <Card className="p-5 space-y-4">
+              <Card padding="md" className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <Badge variant={statusResult.appointment.status === 'BOOKED' || statusResult.appointment.status === 'CHECKED_IN' ? 'success' : 'warning'}>
                       {statusResult.appointment.status}
                     </Badge>
-                    <h3 className="text-lg font-bold mt-1">
+                    <CardTitle className="mt-1">
                       Booking {statusResult.appointment.bookingCode} · {statusResult.appointment.patientInitials}
-                    </h3>
+                    </CardTitle>
                     <p className="text-xs text-ink/75 dark:text-dark-ink/75">
                       Doctor: {statusResult.appointment.doctor?.name || 'OPD Doctor'} ({statusResult.appointment.doctor?.department || statusResult.appointment.department})
                       {statusResult.appointment.doctor?.roomNumber ? ` · ${statusResult.appointment.doctor.roomNumber}` : ''}
@@ -348,13 +317,13 @@ export default function BookAppointmentPage() {
                   </Button>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-5 rounded-xl bg-[#FFFCE8] dark:bg-dark-bg p-4 border border-border dark:border-dark-border">
-                  <div className="bg-white p-2 rounded-xl border border-black/10">
+                <div className="flex flex-wrap items-center gap-5 rounded-xl bg-cream dark:bg-dark-bg p-4 border border-border dark:border-dark-border">
+                  <div className="bg-white p-2 rounded-xl border border-border">
                     <QrCodeSvg value={passQrValue} size={136} label="QR Booking Pass" />
                   </div>
                   <div className="space-y-2.5 flex-1 min-w-[220px]">
                     <BarcodeSvg value={statusResult.appointment.barcodeValue} height={48} />
-                    <p className="text-xs text-ink/70 dark:text-dark-ink/70">
+                    <p className="text-xs text-ink/75 dark:text-dark-ink/75">
                       Show this QR or Barcode at Reception for zero-typing instant check-in.
                     </p>
                     {['PENDING_CHECKIN', 'BOOKED'].includes(statusResult.appointment.status) && (
@@ -365,7 +334,7 @@ export default function BookAppointmentPage() {
                           onChange={(e) => setOtpInput(e.target.value)}
                           placeholder="4-digit OTP"
                           maxLength={6}
-                          className="w-28 rounded-lg border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1.5 text-xs font-mono"
+                          className="w-28 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1.5 text-xs font-mono"
                         />
                         {statusResult.appointment.status === 'PENDING_CHECKIN' && (
                           <Button size="sm" variant="secondary" disabled={otpBusy} onClick={handleVerifyOtp}>
@@ -377,15 +346,15 @@ export default function BookAppointmentPage() {
                         </Button>
                       </div>
                     )}
-                    {otpError && <p className="text-xs text-rose-600">{otpError}</p>}
+                    {otpError && <p className="text-xs text-danger-dark dark:text-red-300">{otpError}</p>}
                     {(statusResult.appointment.linkedVisit || selfCheckInResult) && (
-                      <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-400/40 p-3 text-xs space-y-1">
-                        <p className="font-bold text-emerald-800 dark:text-emerald-300">
+                      <div className="rounded-xl bg-success-light/60 dark:bg-success/15 border border-success/30 p-3 text-xs space-y-1">
+                        <p className="font-semibold text-success-dark dark:text-emerald-300">
                           Checked In! Token: {(selfCheckInResult || statusResult.appointment.linkedVisit).shortToken}
                         </p>
                         <a
                           href={(selfCheckInResult || statusResult.appointment.linkedVisit).trackerUrl}
-                          className="inline-flex items-center gap-1 font-bold text-[#0B4F44] dark:text-[#5FD4C0] hover:underline"
+                          className="inline-flex items-center gap-1 font-semibold text-primary dark:text-dark-primary hover:underline"
                         >
                           Open Live Turn Tracker <ArrowRight className="w-3.5 h-3.5" />
                         </a>
@@ -398,16 +367,16 @@ export default function BookAppointmentPage() {
           </div>
         ) : createdPass ? (
           /* Booking Pass Created Screen */
-          <Card className="p-6 space-y-5 border-2 border-[#0B4F44]/25">
+          <Card padding="lg" className="space-y-5 border-primary/25 dark:border-dark-primary/25">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-6 h-6 text-emerald-600" />
+                <CheckCircle2 className="w-6 h-6 text-success shrink-0" />
                 <div>
-                  <h2 className="font-display text-xl font-bold">
+                  <CardTitle className="text-xl">
                     {createdPass.appointment.status === 'BOOKED'
                       ? 'Appointment Confirmed · Express OP Pass Ready'
                       : 'Pre-Booking Created · Verify 4-Digit OTP'}
-                  </h2>
+                  </CardTitle>
                   <p className="text-xs text-ink/75 dark:text-dark-ink/75">
                     Booking Code: <strong>{createdPass.appointment.bookingCode}</strong> · Status:{' '}
                     <strong>{createdPass.appointment.status}</strong>
@@ -418,22 +387,22 @@ export default function BookAppointmentPage() {
                 <Button size="sm" variant="secondary" onClick={() => setWaModalOpen(true)}>
                   <MessageCircle className="w-4 h-4 mr-1.5" /> WhatsApp Message Sent
                 </Button>
-                <Button size="sm" variant="secondary" onClick={() => window.print()}>
+                <Button size="sm" variant="outline" onClick={() => window.print()}>
                   <Printer className="w-4 h-4 mr-1.5" /> Print Pass
                 </Button>
               </div>
             </div>
 
             {createdPass.appointment.status === 'PENDING_CHECKIN' && (
-              <div className="rounded-xl border border-amber-400/50 bg-amber-50/80 dark:bg-amber-950/30 p-4 space-y-3">
+              <div className="rounded-xl border border-warning/40 bg-warning-light/50 dark:bg-warning/15 p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-semibold text-amber-950 dark:text-amber-200">
+                  <p className="text-xs font-medium text-warning-dark dark:text-amber-300">
                     WhatsApp OTP dispatched to your mobile{createdPass.demoOtp ? ` (Prototype SMS OTP: ${createdPass.demoOtp})` : ''}. Enter OTP to lock BOOKED status:
                   </p>
                   <button
                     type="button"
                     onClick={() => setWaModalOpen(true)}
-                    className="text-[11px] font-bold underline text-[#0B4F44] dark:text-[#5FD4C0]"
+                    className="text-[11px] font-semibold underline text-primary dark:text-dark-primary"
                   >
                     Check WhatsApp Delivery Status
                   </button>
@@ -444,7 +413,7 @@ export default function BookAppointmentPage() {
                     value={otpInput}
                     onChange={(e) => setOtpInput(e.target.value)}
                     placeholder="Enter 4-digit OTP"
-                    className="w-40 rounded-xl border border-amber-300 bg-white dark:bg-dark-bg px-3 py-2 text-sm font-mono font-bold tracking-widest"
+                    className="w-40 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-3 py-2 text-sm font-mono font-semibold tracking-widest"
                   />
                   <Button disabled={otpBusy || !otpInput.trim()} onClick={handleVerifyOtp}>
                     Confirm OTP &rarr; BOOKED
@@ -453,21 +422,21 @@ export default function BookAppointmentPage() {
                     I&apos;m Already at Clinic (Check-In Now)
                   </Button>
                 </div>
-                {otpError && <p className="text-xs font-semibold text-rose-600">{otpError}</p>}
+                {otpError && <p className="text-xs font-medium text-danger-dark dark:text-red-300">{otpError}</p>}
               </div>
             )}
 
-            <div className="grid gap-5 md:grid-cols-2 items-center rounded-2xl bg-[#FFFCE8] dark:bg-dark-bg p-5 border border-border dark:border-dark-border">
+            <div className="grid gap-5 md:grid-cols-2 items-center rounded-xl bg-cream dark:bg-dark-bg p-5 border border-border dark:border-dark-border">
               <div className="flex flex-col items-center gap-3">
-                <div className="bg-white p-3 rounded-2xl border border-black/10 shadow-sm">
+                <div className="bg-white p-3 rounded-xl border border-border shadow-sm">
                   <QrCodeSvg value={passQrValue} size={172} label="Patient QR Booking Pass" />
                 </div>
                 <BarcodeSvg value={createdPass.barcodeValue} height={54} />
               </div>
               <div className="space-y-3 text-sm">
                 <div className="rounded-xl bg-white dark:bg-dark-card p-3.5 border border-border dark:border-dark-border space-y-1.5">
-                  <p className="text-xs text-ink/75 dark:text-dark-ink/75 uppercase font-bold">Assigned Specialist</p>
-                  <p className="font-bold text-base text-[#0B4F44] dark:text-[#5FD4C0]">
+                  <p className="text-xs text-ink/75 dark:text-dark-ink/75 uppercase font-semibold">Assigned Specialist</p>
+                  <p className="font-semibold text-base text-primary dark:text-dark-primary">
                     {createdPass.appointment.doctor?.name || 'OPD Doctor'}
                   </p>
                   <p className="text-xs text-ink/75 dark:text-dark-ink/75">
@@ -480,19 +449,19 @@ export default function BookAppointmentPage() {
                 </div>
 
                 {selfCheckInResult ? (
-                  <div className="rounded-xl bg-emerald-100/80 dark:bg-emerald-950/40 p-3.5 border border-emerald-400 space-y-1">
-                    <p className="font-bold text-emerald-900 dark:text-emerald-200">
+                  <div className="rounded-xl bg-success-light/60 dark:bg-success/15 p-3.5 border border-success/30 space-y-1">
+                    <p className="font-semibold text-success-dark dark:text-emerald-300">
                       Checked In! OP Token: {selfCheckInResult.shortToken}
                     </p>
                     <a
                       href={selfCheckInResult.trackerUrl}
-                      className="inline-flex items-center gap-1 font-bold text-[#0B4F44] dark:text-[#5FD4C0] underline"
+                      className="inline-flex items-center gap-1 font-semibold text-primary dark:text-dark-primary underline"
                     >
                       Track Live Turn &amp; WhatsApp Updates &rarr;
                     </a>
                   </div>
                 ) : (
-                  <p className="text-xs text-ink/70 dark:text-dark-ink/70">
+                  <p className="text-xs text-ink/75 dark:text-dark-ink/75">
                     When you reach the hospital, show this <strong>QR or Barcode</strong> at Reception—staff scans once and your OP Token is issued in 2 seconds!
                   </p>
                 )}
@@ -515,53 +484,38 @@ export default function BookAppointmentPage() {
         ) : (
           /* Main QR Self-Book Form */
           <div className="grid gap-6 lg:grid-cols-[1.25fr_0.95fr]">
-            <Card className="p-5 sm:p-6">
+            <Card padding="lg">
               <form onSubmit={handleCreateBooking} className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="font-display text-lg font-bold">Fast QR OP Registration</h2>
-                  <div className="flex gap-1">
-                    {(['en', 'hi', 'te'] as const).map((lng) => (
-                      <button
-                        key={lng}
-                        type="button"
-                        onClick={() => setLanguage(lng)}
-                        className={`px-2.5 py-1 rounded-lg text-xs font-bold border ${
-                          language === lng
-                            ? 'bg-[#0B4F44] text-white border-[#0B4F44] dark:bg-[#5FD4C0] dark:text-[#0F1A17]'
-                            : 'border-border dark:border-dark-border'
-                        }`}
-                      >
-                        {lng === 'en' ? 'English' : lng === 'hi' ? 'हिन्दी' : 'తెలుగు'}
-                      </button>
-                    ))}
-                  </div>
+                  <CardTitle>Fast QR OP Registration</CardTitle>
+                  <LanguageSwitcher value={language} onChange={setLanguage} />
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <label className="block space-y-1 text-xs font-semibold">
+                  <label className="block space-y-1 text-xs font-medium">
                     <span>Patient Name *</span>
                     <input
                       required
                       value={patientName}
                       onChange={(e) => setPatientName(e.target.value)}
                       placeholder="Full name"
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm"
                     />
                   </label>
-                  <label className="block space-y-1 text-xs font-semibold">
+                  <label className="block space-y-1 text-xs font-medium">
                     <span>Mobile Number (for OTP &amp; WhatsApp) *</span>
                     <input
                       required
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       placeholder="10-digit mobile number"
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm font-mono"
+                      className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm font-mono"
                     />
                   </label>
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-3">
-                  <label className="block space-y-1 text-xs font-semibold">
+                  <label className="block space-y-1 text-xs font-medium">
                     <span>Age (Years) *</span>
                     <input
                       type="number"
@@ -570,27 +524,27 @@ export default function BookAppointmentPage() {
                       required
                       value={age}
                       onChange={(e) => setAge(e.target.value)}
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm"
                     />
                   </label>
-                  <label className="block space-y-1 text-xs font-semibold">
+                  <label className="block space-y-1 text-xs font-medium">
                     <span>Gender</span>
                     <select
                       value={sex}
                       onChange={(e) => setSex(e.target.value as any)}
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm"
                     >
                       <option value="male">Male</option>
                       <option value="female">Female</option>
                       <option value="other">Other</option>
                     </select>
                   </label>
-                  <label className="block space-y-1 text-xs font-semibold">
+                  <label className="block space-y-1 text-xs font-medium">
                     <span>Visit Time Slot</span>
                     <select
                       value={slotWindow}
                       onChange={(e) => setSlotWindow(e.target.value)}
-                      className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm"
+                      className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm"
                     >
                       <option>Next Available (Today)</option>
                       <option>Morning (9 AM - 12 PM)</option>
@@ -601,14 +555,14 @@ export default function BookAppointmentPage() {
 
                 {/* Symptom Picker + Input */}
                 <div className="space-y-1.5">
-                  <span className="text-xs font-semibold">Main Health Problem / Symptoms *</span>
+                  <span className="text-xs font-medium">Main Health Problem / Symptoms *</span>
                   <div className="flex flex-wrap gap-1.5">
                     {SYMPTOM_CHIPS.map((c) => (
                       <button
                         key={c.label}
                         type="button"
                         onClick={() => setComplaint(c.complaint)}
-                        className="rounded-lg border border-border dark:border-dark-border bg-[#FFFCE8] dark:bg-dark-bg px-2.5 py-1 text-xs font-medium hover:border-[#0B4F44] transition"
+                        className="rounded-xl border border-border dark:border-dark-border bg-cream/70 dark:bg-dark-bg px-2.5 py-1 text-xs font-medium hover:border-primary/50 transition"
                       >
                         {c.emoji} {c.label}
                       </button>
@@ -620,14 +574,14 @@ export default function BookAppointmentPage() {
                     value={complaint}
                     onChange={(e) => setComplaint(e.target.value)}
                     placeholder="Describe symptoms e.g. Fever & cough 2 days, chest pain, ear pain..."
-                    className="w-full rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-bg px-3 py-2 text-sm"
+                    className="w-full rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3 py-2 text-sm"
                   />
                 </div>
 
                 {/* Low-Literacy Respectful Helper */}
-                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg/70 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg px-3.5 py-2.5">
                   <div className="flex items-center gap-2 text-xs">
-                    <Volume2 className="w-4 h-4 text-[#0B4F44] dark:text-[#5FD4C0]" />
+                    <Volume2 className="w-4 h-4 text-primary dark:text-dark-primary" />
                     <span>
                       <strong>Audio &amp; Picture Medicine Guide</strong> (Needs reading help? Sends simplified picture card)
                     </span>
@@ -636,7 +590,7 @@ export default function BookAppointmentPage() {
                     aria-label="Audio and picture medicine guide preference"
                     value={readingHelp}
                     onChange={(e) => setReadingHelp(e.target.value as ReadingHelpLevel)}
-                    className="rounded-lg border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1 text-xs font-semibold"
+                    className="rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card px-2.5 py-1 text-xs font-medium"
                   >
                     <option value="no">Standard Card</option>
                     <option value="some">Large Icons Helpful</option>
@@ -645,24 +599,24 @@ export default function BookAppointmentPage() {
                 </div>
 
                 {/* Doctor Selection vs Automated Recommendation */}
-                <div className="space-y-2 rounded-xl border border-[#0B4F44]/20 dark:border-[#5FD4C0]/25 bg-[#0B4F44]/[0.03] dark:bg-[#5FD4C0]/[0.05] p-3.5">
+                <div className="space-y-2 rounded-xl border border-primary/20 dark:border-dark-primary/25 bg-primary/[0.03] dark:bg-dark-primary/[0.05] p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs font-bold flex items-center gap-1.5 text-[#0B4F44] dark:text-[#5FD4C0]">
+                    <span className="text-xs font-semibold flex items-center gap-1.5 text-primary dark:text-dark-primary">
                       <Stethoscope className="w-4 h-4" />
                       Doctor &amp; Specialist Selection
                     </span>
-                    <div className="flex rounded-lg border border-border dark:border-dark-border overflow-hidden text-[11px] font-bold">
+                    <div className="flex rounded-xl border border-border dark:border-dark-border overflow-hidden text-[11px] font-medium">
                       <button
                         type="button"
                         onClick={() => setDoctorMode('recommended')}
-                        className={`px-2.5 py-1 ${doctorMode === 'recommended' ? 'bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17]' : 'bg-white dark:bg-dark-card'}`}
+                        className={`px-2.5 py-1 ${doctorMode === 'recommended' ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg' : 'bg-white dark:bg-dark-card'}`}
                       >
                         Auto-Recommend
                       </button>
                       <button
                         type="button"
                         onClick={() => setDoctorMode('specific')}
-                        className={`px-2.5 py-1 ${doctorMode === 'specific' ? 'bg-[#0B4F44] text-white dark:bg-[#5FD4C0] dark:text-[#0F1A17]' : 'bg-white dark:bg-dark-card'}`}
+                        className={`px-2.5 py-1 ${doctorMode === 'specific' ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg' : 'bg-white dark:bg-dark-card'}`}
                       >
                         Choose Doctor
                       </button>
@@ -670,10 +624,10 @@ export default function BookAppointmentPage() {
                   </div>
 
                   {recQuery.data?.recommendation && (
-                    <div className="flex items-start gap-2 rounded-lg bg-white/90 dark:bg-dark-card p-2.5 text-xs border border-border/60 dark:border-white/10">
-                      <Sparkles className="w-4 h-4 text-[#0B4F44] dark:text-[#5FD4C0] shrink-0 mt-0.5" />
+                    <div className="flex items-start gap-2 rounded-xl bg-white dark:bg-dark-card p-2.5 text-xs border border-border dark:border-dark-border">
+                      <Sparkles className="w-4 h-4 text-primary dark:text-dark-primary shrink-0 mt-0.5" />
                       <div>
-                        <p className="font-bold">
+                        <p className="font-semibold">
                           Suggested Specialist: {recQuery.data.recommendation.department}{' '}
                           {recommendedDoc ? `→ ${recommendedDoc.name} (~${recommendedDoc.p50Minutes}m wait)` : ''}
                         </p>
@@ -699,11 +653,11 @@ export default function BookAppointmentPage() {
                               disabled
                                 ? 'opacity-80 cursor-not-allowed border-border'
                                 : active
-                                  ? 'border-[#0B4F44] bg-[#0B4F44]/10 dark:border-[#5FD4C0] dark:bg-[#5FD4C0]/15'
-                                  : 'border-border dark:border-dark-border bg-white dark:bg-dark-card hover:border-[#0B4F44]/50'
+                                  ? 'border-primary bg-primary/10 dark:border-dark-primary dark:bg-dark-primary/15'
+                                  : 'border-border dark:border-dark-border bg-white dark:bg-dark-card hover:border-primary/40'
                             }`}
                           >
-                            <div className="flex items-center justify-between gap-1 font-bold">
+                            <div className="flex items-center justify-between gap-1 font-semibold">
                               <span>{doc.name}</span>
                               <Badge variant={doc.availabilityStatus === 'AVAILABLE' ? 'success' : doc.availabilityStatus === 'ON_BREAK' ? 'warning' : 'danger'}>
                                 {doc.availabilityStatus}
@@ -724,18 +678,18 @@ export default function BookAppointmentPage() {
                     type="checkbox"
                     checked={notifyConsent}
                     onChange={(e) => setNotifyConsent(e.target.checked)}
-                    className="rounded border-border"
+                    className="rounded border-border accent-primary"
                   />
                   <span>Send QR Pass, OTP, live timestamps &amp; Pictorial Medicine Card to my WhatsApp (DPDP Consent)</span>
                 </label>
 
                 {formError && (
-                  <p className="rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-300 px-3 py-2 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                  <p className="rounded-xl bg-danger-light dark:bg-danger/20 border border-danger/30 px-3 py-2 text-xs font-medium text-danger-dark dark:text-red-300">
                     {formError}
                   </p>
                 )}
 
-                <Button type="submit" disabled={submitBusy} className="w-full py-3 text-sm font-bold">
+                <Button type="submit" disabled={submitBusy} fullWidth size="lg">
                   {submitBusy ? 'Creating QR Pass & Sending WhatsApp OTP…' : 'Generate QR OP Pass & Send WhatsApp OTP'}
                 </Button>
               </form>
@@ -743,9 +697,9 @@ export default function BookAppointmentPage() {
 
             {/* Right Live Clinic Availability & How QR Helps */}
             <div className="space-y-4">
-              <Card className="p-5 space-y-3">
+              <Card padding="md" className="space-y-3">
                 <div className="flex items-center justify-between">
-                  <h3 className="font-display text-base font-bold">Live Doctors &amp; Cabins</h3>
+                  <CardTitle className="text-base">Live Doctors &amp; Cabins</CardTitle>
                   <Badge variant="info">{doctors.length} Active</Badge>
                 </div>
                 <div className="space-y-2">
@@ -755,10 +709,10 @@ export default function BookAppointmentPage() {
                     doctors.map((d) => (
                       <div
                         key={d.id}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-border dark:border-dark-border bg-[#FFFCE8]/70 dark:bg-dark-bg/70 px-3 py-2 text-xs"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-border dark:border-dark-border bg-cream/70 dark:bg-dark-bg px-3 py-2 text-xs"
                       >
                         <div>
-                          <p className="font-bold">{d.name}</p>
+                          <p className="font-semibold">{d.name}</p>
                           <p className="text-[11px] text-ink/75 dark:text-dark-ink/75">
                             {d.department} · {d.roomNumber || 'OPD'}
                           </p>
@@ -786,8 +740,8 @@ export default function BookAppointmentPage() {
                 </div>
               </Card>
 
-              <Card className="p-5 space-y-2.5 bg-[#0B4F44]/5 dark:bg-[#5FD4C0]/10 border-[#0B4F44]/20">
-                <div className="flex items-center gap-2 font-bold text-sm text-[#0B4F44] dark:text-[#5FD4C0]">
+              <Card padding="md" className="space-y-2.5 clinic-ambient border-primary/20 dark:border-dark-primary/25">
+                <div className="flex items-center gap-2 font-semibold text-sm text-primary dark:text-dark-primary">
                   <ShieldCheck className="w-4 h-4" />
                   <span>Zero-Wait Clinic Gate Flow</span>
                 </div>
@@ -809,6 +763,6 @@ export default function BookAppointmentPage() {
         bookingCode={waCode}
         staffMode={false}
       />
-    </div>
+    </VaidyaPublicShell>
   );
 }

@@ -30,6 +30,7 @@ import {
   sendCareCard,
 } from '../lib/api-actions';
 import { QrCodeSvg } from '../components/QrCodeSvg';
+import { PreBookingScanBar } from '../components/PreBookingScanBar';
 import { Printer, ExternalLink, Send, UserCheck, X, IndianRupee, Eye, EyeOff, ChevronUp, ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 
 const ReceptionStage = lazy(() => import('../motion/ReceptionStage'));
@@ -1007,8 +1008,25 @@ export function ReceptionPage() {
         </div>
 
         {!registeredCollapsed && (
-          <div className="lg:col-span-5">
-            <Card padding="md" className="reception-glass-card lg:sticky lg:top-20">
+          <div className="lg:col-span-5 space-y-4 lg:sticky lg:top-20">
+            <PreBookingScanBar
+              onCheckedIn={(res) => {
+                setJustRegisteredToken(res.shortToken || res.visit?.shortToken || 'OP Checked-In');
+                window.setTimeout(() => setJustRegisteredToken(null), 1600);
+                setLastRegistered({
+                  patient: res.patient,
+                  visit: res.visit,
+                  dailyToken: res.visit?.dailyToken,
+                  trackerCode: res.trackerCode,
+                  trackerUrl: res.trackerUrl,
+                  medicineCode: res.medicineCode,
+                  medicineHubUrl: res.medicineHubUrl,
+                });
+                queryClient.invalidateQueries({ queryKey: ['queue', 'REGISTERED'] });
+                queryClient.invalidateQueries({ queryKey: ['pipeline'] });
+              }}
+            />
+            <Card padding="md" className="reception-glass-card">
               <div className="flex items-center justify-between gap-2">
                 <CardTitle>Registered today</CardTitle>
                 <button

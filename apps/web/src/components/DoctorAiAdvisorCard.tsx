@@ -57,11 +57,11 @@ export function DoctorAiAdvisorCard({
   }
 
   return (
-    <Card className="p-4 border border-primary/25 dark:border-dark-primary/30 bg-primary/[0.03] dark:bg-dark-primary/[0.05] space-y-3">
+    <Card padding="md" className="clinic-ambient border-primary/20 dark:border-dark-primary/25 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <Brain className="w-4 h-4 text-primary dark:text-dark-primary" />
-          <span className="text-xs font-bold text-primary dark:text-dark-primary">
+          <span className="font-display text-sm font-semibold text-primary dark:text-dark-primary">
             AI Clinical Decision Advisor (Rx, Dx &amp; Advice)
           </span>
           <Badge variant={ollamaReady ? 'success' : 'info'}>
@@ -115,7 +115,7 @@ export function DoctorAiAdvisorCard({
                     onClick={() => onApplyDiagnosis(d.diagnosis)}
                     className="inline-flex items-center gap-1 rounded-lg border border-primary/30 bg-white dark:bg-dark-card px-2.5 py-1 hover:border-primary"
                   >
-                    <Check className="w-3 h-3 text-emerald-600" />
+                    <Check className="w-3 h-3 text-success" />
                     <span className="font-semibold">{d.diagnosis}</span>
                     <span className="text-[10px] opacity-80">({Math.round((d.confidence || 0.7) * 100)}%)</span>
                   </button>
@@ -168,7 +168,7 @@ export function DoctorAiAdvisorCard({
             </div>
           )}
 
-          <p className="flex items-center gap-1.5 text-[10px] text-amber-800 dark:text-amber-300 font-medium">
+          <p className="flex items-center gap-1.5 text-[10px] text-warning-dark dark:text-amber-300 font-medium">
             <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
             {suggestion.disclaimer || 'AI advisory only — licensed doctor must review and sign before dispensing.'}
           </p>

@@ -24,11 +24,9 @@ import {
   ExternalLink,
   Maximize2,
   Minimize2,
-  Sun,
-  Moon,
 } from 'lucide-react';
-import { Badge, Button, Card } from '../components';
-import { useTheme } from '../hooks/useTheme';
+import { Badge, Button, Card, CardTitle, LanguageSwitcher } from '../components';
+import { VaidyaPublicShell } from '../components/VaidyaPublicShell';
 import { api } from '../lib/api-client';
 import { useAuthStore } from '../lib/auth-store';
 import { resetLiveSimulation, runLiveSimulationStep } from '../lib/api-actions';
@@ -66,7 +64,6 @@ const SIM_STAGES = [
 ];
 
 export default function SimulationPage() {
-  const { resolved: themeResolved, setTheme } = useTheme();
   const [scenarioId, setScenarioId] = useState<ScenarioId>('fever_lab');
   const [running, setRunning] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -341,52 +338,13 @@ export default function SimulationPage() {
   const activeStageData = stageLogs[viewStep];
 
   return (
-    <div className="min-h-screen bg-cream dark:bg-dark-bg text-ink dark:text-dark-ink">
-      {/* VaidyaVani Authentic Brand Header */}
-      <header className="sticky top-0 z-30 border-b border-border dark:border-dark-border bg-white/95 dark:bg-dark-card/95 backdrop-blur px-4 sm:px-6 py-3">
-        <div className="max-w-[1440px] mx-auto flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-primary dark:bg-dark-primary text-white dark:text-[#0F1A17] flex items-center justify-center font-display font-bold">
-              VV
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-display text-lg font-bold text-primary dark:text-dark-primary">
-                  VaidyaVani End-to-End Live Simulator
-                </h1>
-                <Badge variant={running ? 'success' : stopped ? 'warning' : 'primary'}>
-                  {running ? `Running · Cycle #${cycleCount}` : stepCursor === 7 ? 'Journey Completed' : stopped ? 'Stopped' : 'Ready'}
-                </Badge>
-              </div>
-              <p className="text-xs text-ink/75 dark:text-dark-ink/75">
-                Runs real clinical backend transitions &amp; mirrors every live VaidyaVani screen (OP Booking &rarr; Reception &rarr; Triage &rarr; Doctor &rarr; Lab &rarr; Pharmacy &rarr; Billing &rarr; Patient Hub)
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <button
-              type="button"
-              onClick={() => setTheme(themeResolved === 'dark' ? 'light' : 'dark')}
-              aria-label={`Switch to ${themeResolved === 'dark' ? 'light' : 'dark'} theme`}
-              className="p-2 rounded-lg border border-border dark:border-dark-border hover:border-primary/40"
-            >
-              {themeResolved === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-            </button>
-            <Link to="/showcase" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-border dark:border-dark-border hover:border-primary/40">
-              Visual Showcase
-            </Link>
-            <Link to="/architecture" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-border dark:border-dark-border hover:border-primary/40">
-              Architecture
-            </Link>
-            <Link to="/login" className="text-xs font-semibold px-3 py-1.5 rounded-lg bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17]">
-              Staff Portal
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-4 space-y-4">
+    <VaidyaPublicShell
+      title="VaidyaVani End-to-End Live Simulator"
+      subtitle="Executes real clinical workflows across all VaidyaVani desks at your chosen pace"
+      badgeText={running ? `Running · Cycle #${cycleCount}` : stepCursor === 7 ? 'Journey Completed' : stopped ? 'Stopped' : 'Ready'}
+      maxWidthClass="max-w-[1440px]"
+    >
+      <div className="space-y-4">
         {/* Playback, Pace, Repeat & Scenario Controls */}
         <Card padding="md" className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -413,7 +371,7 @@ export default function SimulationPage() {
 
               <Button
                 size="sm"
-                variant="secondary"
+                variant="outline"
                 onClick={handleRestart}
                 disabled={busyStep}
                 aria-label="Repeat simulation from step 1"
@@ -422,19 +380,15 @@ export default function SimulationPage() {
                 Repeat Now
               </Button>
 
-              <button
-                type="button"
+              <Button
+                size="sm"
+                variant={repeatLoop ? 'primary' : 'outline'}
                 onClick={() => setRepeatLoop((v) => !v)}
                 aria-pressed={repeatLoop}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold border transition ${
-                  repeatLoop
-                    ? 'bg-emerald-700 text-white border-emerald-700'
-                    : 'bg-white dark:bg-dark-card border-border dark:border-dark-border text-ink dark:text-dark-ink'
-                }`}
+                icon={<Repeat size={14} />}
               >
-                <Repeat size={14} />
                 Loop Repeat: {repeatLoop ? 'ON' : 'OFF'}
-              </button>
+              </Button>
 
               <div className="flex items-center gap-1 pl-1">
                 <Button
@@ -464,7 +418,7 @@ export default function SimulationPage() {
 
             {/* Pace Speed Controls */}
             <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="inline-flex items-center gap-1 font-semibold text-ink/75 dark:text-dark-ink/75">
+              <span className="inline-flex items-center gap-1 font-medium text-ink/75 dark:text-dark-ink/75">
                 <Sliders size={14} /> Pace:
               </span>
               {[
@@ -477,10 +431,10 @@ export default function SimulationPage() {
                   key={preset.label}
                   type="button"
                   onClick={() => setPaceMs(preset.ms)}
-                  className={`px-2.5 py-1 rounded-lg font-semibold border transition ${
+                  className={`px-2.5 py-1 rounded-xl font-medium border transition ${
                     paceMs === preset.ms
-                      ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-[#0F1A17]'
-                      : 'border-border dark:border-dark-border hover:border-primary/40'
+                      ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-dark-bg'
+                      : 'border-border dark:border-dark-border bg-white dark:bg-dark-card hover:border-primary/40'
                   }`}
                 >
                   {preset.label}
@@ -502,15 +456,15 @@ export default function SimulationPage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t border-border/60 dark:border-dark-border/60 text-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 pt-2 border-t border-border/60 dark:border-dark-border/60 text-xs items-end">
             <label className="block space-y-1">
-              <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Patient Scenario</span>
+              <span className="font-medium text-ink/75 dark:text-dark-ink/75">Patient Scenario</span>
               <select
                 aria-label="Simulation scenario"
                 value={scenarioId}
                 disabled={running || stepCursor >= 0}
                 onChange={(e) => setScenarioId(e.target.value as ScenarioId)}
-                className="w-full px-3 py-1.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs font-medium"
+                className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg text-xs font-medium min-h-[38px]"
               >
                 {SCENARIO_OPTIONS.map((sc) => (
                   <option key={sc.id} value={sc.id}>
@@ -520,29 +474,13 @@ export default function SimulationPage() {
               </select>
             </label>
 
-            <label className="block space-y-1">
-              <span className="font-semibold text-ink/75 dark:text-dark-ink/75">Patient Language</span>
-              <div className="flex gap-1.5">
-                {(['en', 'hi', 'te'] as const).map((lng) => (
-                  <button
-                    key={lng}
-                    type="button"
-                    disabled={running}
-                    onClick={() => setLanguage(lng)}
-                    className={`flex-1 py-1.5 rounded-xl font-semibold border transition ${
-                      language === lng
-                        ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-[#0F1A17]'
-                        : 'border-border dark:border-dark-border bg-white dark:bg-dark-card'
-                    }`}
-                  >
-                    {lng === 'en' ? 'English' : lng === 'hi' ? 'हिन्दी' : 'తెలుగు'}
-                  </button>
-                ))}
-              </div>
-            </label>
+            <div className="space-y-1">
+              <span className="font-medium text-ink/75 dark:text-dark-ink/75 block">Patient Language</span>
+              <LanguageSwitcher value={language} onChange={setLanguage} />
+            </div>
 
             <div className="space-y-1">
-              <label className="inline-flex items-center gap-2 font-semibold text-ink/75 dark:text-dark-ink/75 cursor-pointer">
+              <label className="inline-flex items-center gap-2 font-medium text-ink/75 dark:text-dark-ink/75 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={sendRealWa}
@@ -557,7 +495,7 @@ export default function SimulationPage() {
                 value={realPhone}
                 onChange={(e) => setRealPhone(e.target.value)}
                 placeholder={sendRealWa ? 'Enter +91... phone' : 'Simulated WhatsApp thread only'}
-                className="w-full px-3 py-1.5 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs"
+                className="w-full px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg text-xs min-h-[38px]"
               />
             </div>
           </div>
@@ -579,7 +517,7 @@ export default function SimulationPage() {
                 )}
               </div>
               {errorMsg && (
-                <span className="text-rose-700 dark:text-rose-300 font-medium">{errorMsg}</span>
+                <span className="text-danger-dark dark:text-red-300 font-medium">{errorMsg}</span>
               )}
             </div>
           )}
@@ -604,26 +542,26 @@ export default function SimulationPage() {
                     setViewStep(idx);
                   }
                 }}
-                className={`text-left rounded-2xl p-2.5 border ${
+                className={`text-left rounded-card p-2.5 border transition-colors shadow-card ${
                   isViewing
-                    ? 'border-primary bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17] shadow-md'
+                    ? 'border-primary bg-primary/10 text-ink dark:border-dark-primary dark:bg-dark-primary/15 dark:text-dark-ink'
                     : isDone
-                      ? 'border-emerald-600/50 bg-emerald-50 dark:bg-emerald-950/35 text-ink dark:text-dark-ink hover:border-primary/50'
+                      ? 'border-success/40 bg-success-light/40 dark:bg-success/10 text-ink dark:text-dark-ink hover:border-primary/40'
                       : isActiveExec
-                        ? 'border-amber-500 bg-amber-50 dark:bg-amber-950/25 text-ink dark:text-dark-ink'
+                        ? 'border-warning/60 bg-warning-light/50 dark:bg-warning/15 text-ink dark:text-dark-ink'
                         : 'border-border dark:border-dark-border bg-white dark:bg-dark-card text-ink dark:text-dark-ink'
                 }`}
               >
                 <div className="flex items-center justify-between mb-1">
-                  <Icon size={15} />
+                  <Icon size={15} className={isViewing ? 'text-primary dark:text-dark-primary' : 'text-ink/70 dark:text-dark-ink/70'} />
                   {log ? (
-                    <span className="text-[10px] font-mono">{log.durationMs}ms</span>
+                    <span className="text-[10px] font-mono text-ink/75 dark:text-dark-ink/75">{log.durationMs}ms</span>
                   ) : isActiveExec ? (
-                    <Clock size={12} className="animate-spin" />
+                    <Clock size={12} className="animate-spin text-warning-dark dark:text-amber-300" />
                   ) : null}
                 </div>
-                <p className="text-xs font-bold leading-tight">{st.title}</p>
-                <p className={`text-[10px] mt-0.5 line-clamp-2 ${isViewing ? 'text-white/95 dark:text-[#0F1A17]' : 'text-ink/80 dark:text-dark-ink/80'}`}>
+                <p className="text-xs font-semibold leading-tight">{st.title}</p>
+                <p className="text-[10px] mt-0.5 line-clamp-2 text-ink/70 dark:text-dark-ink/70">
                   {st.desc}
                 </p>
               </button>
@@ -633,9 +571,9 @@ export default function SimulationPage() {
 
         {/* REAL VaidyaVani Frontend Viewport + Live WhatsApp Feed */}
         <div className="flex flex-col xl:flex-row gap-4 items-stretch">
-          <div className="flex-1 min-w-0 flex flex-col rounded-2xl border border-border dark:border-dark-border bg-white dark:bg-dark-card shadow-sm overflow-hidden">
+          <Card padding="none" className="flex-1 min-w-0 flex flex-col overflow-hidden">
             {/* Screen Switcher Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg/80">
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 border-b border-border dark:border-dark-border bg-cream/60 dark:bg-dark-bg/80">
               <div className="flex flex-wrap items-center gap-1.5 text-xs">
                 <Badge variant={activeStageData ? 'success' : 'primary'}>
                   {activeStageData ? (
@@ -665,10 +603,10 @@ export default function SimulationPage() {
                     key={item.id}
                     type="button"
                     onClick={() => void selectScreenTab(item.id)}
-                    className={`px-2 py-1 rounded-lg font-medium transition ${
+                    className={`px-2.5 py-1 rounded-xl font-medium transition ${
                       screenOverride === item.id
-                        ? 'bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17]'
-                        : 'hover:bg-black/5 dark:hover:bg-white/10 text-ink/80 dark:text-dark-ink/80'
+                        ? 'bg-primary text-white dark:bg-dark-primary dark:text-dark-bg'
+                        : 'hover:bg-ink/5 dark:hover:bg-dark-ink/10 text-ink/75 dark:text-dark-ink/75'
                     }`}
                   >
                     {item.label}
@@ -682,21 +620,21 @@ export default function SimulationPage() {
                     <button
                       type="button"
                       onClick={() => { setScreenOverride('portal'); setPortalFocus('tracker'); }}
-                      className={`px-2 py-1 rounded-md border ${portalFocus === 'tracker' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                      className={`px-2 py-1 rounded-lg border ${portalFocus === 'tracker' && screenOverride === 'portal' ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-dark-bg' : 'border-border dark:border-dark-border'}`}
                     >
                       /t/ Tracker
                     </button>
                     <button
                       type="button"
                       onClick={() => { setScreenOverride('portal'); setPortalFocus('medhub'); }}
-                      className={`px-2 py-1 rounded-md border ${portalFocus === 'medhub' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                      className={`px-2 py-1 rounded-lg border ${portalFocus === 'medhub' && screenOverride === 'portal' ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-dark-bg' : 'border-border dark:border-dark-border'}`}
                     >
                       /m/ Med Hub
                     </button>
                     <button
                       type="button"
                       onClick={() => { setScreenOverride('portal'); setPortalFocus('carecard'); }}
-                      className={`px-2 py-1 rounded-md border ${portalFocus === 'carecard' && screenOverride === 'portal' ? 'bg-primary text-white border-primary' : 'border-border dark:border-dark-border'}`}
+                      className={`px-2 py-1 rounded-lg border ${portalFocus === 'carecard' && screenOverride === 'portal' ? 'bg-primary text-white border-primary dark:bg-dark-primary dark:text-dark-bg' : 'border-border dark:border-dark-border'}`}
                     >
                       Care Card
                     </button>
@@ -707,14 +645,14 @@ export default function SimulationPage() {
                   href={liveAppUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-semibold hover:border-primary/50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-border dark:border-dark-border text-[11px] font-medium hover:border-primary/40"
                 >
                   Open Tab <ExternalLink size={11} />
                 </a>
                 <button
                   type="button"
                   onClick={() => setShowWaSidebar((v) => !v)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border dark:border-dark-border text-[11px] font-semibold hover:border-primary/50"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl border border-border dark:border-dark-border text-[11px] font-medium hover:border-primary/40"
                   aria-label={showWaSidebar ? 'Expand live frontend viewport' : 'Show WhatsApp feed'}
                 >
                   {showWaSidebar ? <Maximize2 size={11} /> : <Minimize2 size={11} />}
@@ -730,19 +668,19 @@ export default function SimulationPage() {
               src={liveAppUrl}
               className="w-full h-[680px] border-0 bg-cream dark:bg-dark-bg"
             />
-          </div>
+          </Card>
 
           {/* Right Live WhatsApp E2E Journey Mirror */}
           {showWaSidebar && (
             <Card padding="md" className="xl:w-80 shrink-0 flex flex-col space-y-3">
               <div className="flex items-center justify-between">
-                <h2 className="font-display text-base font-bold flex items-center gap-1.5">
-                  <MessageCircle size={16} className="text-emerald-600" /> WhatsApp Feed
-                </h2>
+                <CardTitle className="flex items-center gap-1.5 text-base">
+                  <MessageCircle size={16} className="text-primary dark:text-dark-primary" /> WhatsApp Feed
+                </CardTitle>
                 <Badge variant="success">{waThread.length} msgs</Badge>
               </div>
 
-              <div className="flex-1 max-h-[610px] overflow-y-auto space-y-2 rounded-xl bg-[#EFEAE2] dark:bg-[#0B141A] p-2.5">
+              <div className="flex-1 max-h-[610px] overflow-y-auto space-y-2 rounded-xl bg-cream/80 dark:bg-dark-bg p-2.5 border border-border dark:border-dark-border">
                 {waThread.length === 0 ? (
                   <p className="text-center text-xs text-ink/75 dark:text-dark-ink/75 py-10 px-2">
                     Click <strong>Play Full Journey</strong> or <strong>Step</strong> above. The live VaidyaVani UI on the left executes real database transitions while timestamped WhatsApp alerts &amp; Medicine Card PNGs stream here.
@@ -754,15 +692,15 @@ export default function SimulationPage() {
                       className="rounded-xl bg-white dark:bg-dark-card border border-border dark:border-dark-border p-2.5 text-[11px] space-y-1 shadow-sm"
                     >
                       <div className="flex items-center justify-between gap-1">
-                        <span className="font-bold text-primary dark:text-dark-primary">{msg.eventType}</span>
-                        <span className="text-[10px] opacity-75">{msg.status}</span>
+                        <span className="font-semibold text-primary dark:text-dark-primary">{msg.eventType}</span>
+                        <span className="text-[10px] text-ink/65 dark:text-dark-ink/65">{msg.status}</span>
                       </div>
-                      <p className="leading-snug">{msg.message}</p>
+                      <p className="leading-snug text-ink dark:text-dark-ink">{msg.message}</p>
                       {msg.metadata?.cardPngUrl && (
                         <img
                           src={msg.metadata.cardPngUrl}
                           alt="WhatsApp Card PNG"
-                          className="w-full rounded-lg border border-border mt-1"
+                          className="w-full rounded-lg border border-border dark:border-dark-border mt-1"
                         />
                       )}
                     </div>
@@ -772,7 +710,7 @@ export default function SimulationPage() {
             </Card>
           )}
         </div>
-      </main>
-    </div>
+      </div>
+    </VaidyaPublicShell>
   );
 }

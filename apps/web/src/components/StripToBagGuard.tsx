@@ -104,10 +104,10 @@ export function StripToBagGuard({ slots, onAllMatched }: StripToBagGuardProps) {
   }
 
   return (
-    <Card className="p-4 border border-primary/20 dark:border-dark-primary/25 bg-cream/60 dark:bg-dark-bg/60 space-y-3">
+    <Card padding="md" className="bg-cream/60 dark:bg-dark-bg/70 border-border dark:border-dark-border space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p className="text-xs font-bold text-primary dark:text-dark-primary flex items-center gap-1.5">
+          <p className="font-display text-sm font-semibold text-primary dark:text-dark-primary flex items-center gap-1.5">
             <ShieldCheck className="w-4 h-4" />
             Strip-to-Bag Mismatch Guard (1-Tap Counter Check)
           </p>
@@ -123,7 +123,7 @@ export function StripToBagGuard({ slots, onAllMatched }: StripToBagGuardProps) {
       {mismatchAlert && (
         <div
           role="alert"
-          className="rounded-xl border-2 border-rose-500 bg-rose-50 dark:bg-rose-950/50 px-3.5 py-2.5 text-xs font-bold text-rose-800 dark:text-rose-200 flex items-center gap-2 animate-pulse"
+          className="rounded-xl border border-danger/50 bg-danger-light dark:bg-danger/20 px-3.5 py-2.5 text-xs font-semibold text-danger-dark dark:text-red-300 flex items-center gap-2"
         >
           <AlertTriangle className="w-4 h-4 shrink-0" />
           <span>{mismatchAlert}</span>
@@ -141,12 +141,12 @@ export function StripToBagGuard({ slots, onAllMatched }: StripToBagGuardProps) {
             >
               <div className="flex items-center gap-2">
                 {drugOk ? (
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  <CheckCircle2 className="w-4 h-4 text-success shrink-0" />
                 ) : (
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 shrink-0" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-amber shrink-0" />
                 )}
                 <div>
-                  <p className="font-bold">{info.name}</p>
+                  <p className="font-semibold">{info.name}</p>
                   <p className="text-[10px] text-ink/75 dark:text-dark-ink/75">
                     Expected: {info.slots.map((s) => `${SLOT_LABELS[s]?.emoji || ''} ${SLOT_LABELS[s]?.label || s}`).join(' · ')}
                   </p>
@@ -164,9 +164,9 @@ export function StripToBagGuard({ slots, onAllMatched }: StripToBagGuardProps) {
                         key={slot}
                         type="button"
                         onClick={() => handleTapBag(code, info.name, info.slots, slot)}
-                        className={`rounded-lg border px-2 py-1 text-[11px] font-semibold transition ${
+                        className={`rounded-xl border px-2.5 py-1 text-[11px] font-semibold transition ${
                           isVerified
-                            ? 'border-emerald-500 bg-emerald-600 text-white'
+                            ? 'border-primary bg-primary text-white dark:border-dark-primary dark:bg-dark-primary dark:text-dark-bg'
                             : meta.accent
                         }`}
                       >
