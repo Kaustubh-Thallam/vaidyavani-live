@@ -366,7 +366,7 @@ test.describe('VaidyaVani E2E & Accessibility', () => {
     const pharmItem = page.locator('.lg\\:col-span-3 .overflow-y-auto button').first();
     if (await pharmItem.isVisible().catch(() => false)) {
       await pharmItem.click();
-      await expect(page.getByText(/Drug & FEFO Lot/i)).toBeVisible();
+      await expect(page.getByText(/Drug(?:, Look)? & FEFO Lot/i)).toBeVisible();
     }
 
     // Billing: Authoritative tariff breakdown & 80mm thermal receipt DOM
