@@ -20,6 +20,7 @@ import { PillTileSvg, FoodPictogramSvg, SLOT_VISUAL_META } from '../components/m
 import { toast } from '../components/Toast';
 import { PourText, BookFlip, useIsCompactViewport } from '../motion';
 import { downloadFollowUpIcs } from '../lib/ics';
+import { formatDoctorTitle } from '../lib/format-doctor';
 import {
   getMedicineHubTeaser,
   unlockMedicineHub,
@@ -296,7 +297,7 @@ export function MedicineHubPage() {
                   </div>
                   <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5">
                     {hub.patient?.ageDisplay} · Token {hub.visit?.shortToken}
-                    {hub.visit?.doctorName ? ` · Dr. ${hub.visit.doctorName}` : ''}
+                    {hub.visit?.doctorName ? ` · ${formatDoctorTitle(hub.visit.doctorName)}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">

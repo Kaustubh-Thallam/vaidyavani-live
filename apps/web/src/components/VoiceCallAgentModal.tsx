@@ -214,7 +214,11 @@ export function VoiceCallAgentPanel({
       setSessionState(res.sessionState || {});
       sessionStateRef.current = res.sessionState || {};
       if (res.recommendation) setRecommendation(res.recommendation);
-      if (res.recommendedDoctor) setRecommendedDoctor(res.recommendedDoctor);
+      if (res.appointment?.doctor) {
+        setRecommendedDoctor(res.appointment.doctor);
+      } else if (res.recommendedDoctor !== undefined) {
+        setRecommendedDoctor(res.recommendedDoctor);
+      }
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: 'agent', text: res.replyText }]);
 
       const isBookedNow = res.status === 'BOOKED' && Boolean(res.appointment);

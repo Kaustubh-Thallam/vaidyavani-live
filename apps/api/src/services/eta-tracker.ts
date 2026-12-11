@@ -18,7 +18,7 @@ import { User } from '../models/User.js';
 import { Patient } from '../models/Patient.js';
 import { NotificationOutbox } from '../models/NotificationOutbox.js';
 import { EtaSnapshot, type EtaSnapshotTrigger } from '../models/EtaSnapshot.js';
-import { buildTrackerShortUrl, isValidTrackerCode, normalizeCrockfordCode } from './short-code.js';
+import { buildTrackerShortUrl, getPrimaryClientOrigin, isValidTrackerCode, normalizeCrockfordCode } from './short-code.js';
 import {
   enqueueTurnNotificationsBatch,
   formatTurnMessage,
@@ -665,7 +665,7 @@ export async function getPublicTrackerData(rawCode: string): Promise<PublicTrack
       patientId: patientObj._id.toString(),
       hospitalId: visit.hospitalId.toString(),
     });
-    careCardUrl = `${env.CLIENT_ORIGIN}/care-card/${token}`;
+    careCardUrl = `${getPrimaryClientOrigin()}/care-card/${token}`;
   }
 
   const tariff = hospital.settings?.tariff;

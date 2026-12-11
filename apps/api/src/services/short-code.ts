@@ -68,6 +68,16 @@ export function isPublicHttpsUrl(url?: string): boolean {
   return /^https:\/\//i.test(url) && !/\/\/(localhost|127\.0\.0\.1)(:|\/|$)/i.test(url);
 }
 
+export function getPrimaryClientOrigin(): string {
+  const raw = (process.env.CLIENT_ORIGIN || env.CLIENT_ORIGIN || 'http://localhost:5173').trim();
+  const origins = raw
+    .split(',')
+    .map((s) => s.trim().replace(/^(https?)\/\//i, '$1://').replace(/\/+$/, ''))
+    .filter((s) => /^https?:\/\//i.test(s));
+  const preferredFrontend = origins.find((o) => !o.includes('onrender.com'));
+  return preferredFrontend || origins[0] || 'http://localhost:5173';
+}
+
 export function getPublicBaseUrl(req?: PublicOriginRequestLike): string {
   const configured = (process.env.PUBLIC_BASE_URL ?? env.PUBLIC_BASE_URL ?? '').trim();
   if (configured && configured.toLowerCase() !== 'auto') {
@@ -95,8 +105,7 @@ export function getPublicBaseUrl(req?: PublicOriginRequestLike): string {
     }
   }
 
-  const raw = process.env.CLIENT_ORIGIN || env.CLIENT_ORIGIN || 'http://localhost:5173';
-  return raw.replace(/\/+$/, '');
+  return getPrimaryClientOrigin();
 }
 
 export function buildPublicUrl(pathname: string, req?: PublicOriginRequestLike): string {

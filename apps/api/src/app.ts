@@ -23,6 +23,7 @@ app.set('trust proxy', 1);
 // ── Security ──
 const isHttpOrigin = env.CLIENT_ORIGIN.startsWith('http://') && !getPublicBaseUrl().startsWith('https://');
 app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' },
   contentSecurityPolicy: env.NODE_ENV === 'production'
     ? {
       directives: {

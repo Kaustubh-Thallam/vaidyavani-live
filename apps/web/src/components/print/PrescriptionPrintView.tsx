@@ -1,5 +1,6 @@
 import { formatPatientAge, formatShortOpToken } from '@vaidyavani/shared';
 import { QrCodeSvg } from '../QrCodeSvg';
+import { formatDoctorTitle } from '../../lib/format-doctor';
 
 export interface PrintMedication {
   drugCode: string;
@@ -120,7 +121,7 @@ export function PrescriptionPrintView({
         </div>
         <div>
           <span className="text-[10px] uppercase text-gray-600 block">Consultant</span>
-          <span className="font-semibold">{doctorName ? `Dr. ${doctorName}` : 'OPD Physician'}</span>
+          <span className="font-semibold">{doctorName ? formatDoctorTitle(doctorName) : 'OPD Physician'}</span>
         </div>
       </section>
 
@@ -288,7 +289,7 @@ export function PrescriptionPrintView({
 
         <div className="text-right">
           <div className="h-10 border-b border-black w-48 mb-1 ml-auto" />
-          <p className="font-bold">{doctorName ? `Dr. ${doctorName}` : 'Authorized Clinician'}</p>
+          <p className="font-bold">{doctorName ? formatDoctorTitle(doctorName) : 'Authorized Clinician'}</p>
           <p className="text-[10px] text-gray-600">Digitally approved via VaidyaVani OPD</p>
         </div>
       </footer>

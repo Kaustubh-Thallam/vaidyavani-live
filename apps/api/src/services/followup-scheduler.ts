@@ -7,6 +7,7 @@ import { signCareCardToken } from './care-card.js';
 import { smsAdapter } from './adapters.js';
 import { writeAudit } from './audit.js';
 import { env } from '../config/env.js';
+import { getPrimaryClientOrigin } from './short-code.js';
 
 export interface FollowUpReminderRunSummary {
   checkedCount: number;
@@ -99,7 +100,7 @@ export async function runFollowUpReminders(
         patientId: patient._id.toString(),
         hospitalId: hosp._id.toString(),
       });
-      const careCardUrl = `${env.CLIENT_ORIGIN}/care-card/${token}`;
+      const careCardUrl = `${getPrimaryClientOrigin()}/care-card/${token}`;
       const message = `Namaste, reminder for your follow-up visit at ${hosp.name || 'VaidyaVani Clinic'}. Care Card: ${careCardUrl}`;
 
       try {

@@ -1090,6 +1090,10 @@ export async function handleMetaWhatsappWebhook(req: Request, res: Response, nex
         const statuses = Array.isArray(value.statuses) ? value.statuses : [];
         for (const st of statuses) {
           if (st?.id && st?.status) {
+            const firstErr = Array.isArray(st.errors) ? st.errors[0] : undefined;
+            const metaErrText = firstErr
+              ? `Meta #${firstErr.code || 'WA'}: ${firstErr.title || firstErr.message || firstErr.error_data?.details || 'Delivery failed'}`.slice(0, 490)
+              : undefined;
             await NotificationOutbox.updateOne(
               { externalMessageId: String(st.id) },
               {
@@ -1100,6 +1104,7 @@ export async function handleMetaWhatsappWebhook(req: Request, res: Response, nex
                       : st.status === 'failed'
                         ? 'failed'
                         : 'sent',
+                  ...(st.status === 'failed' && metaErrText ? { lastError: metaErrText } : {}),
                 },
               },
             );
