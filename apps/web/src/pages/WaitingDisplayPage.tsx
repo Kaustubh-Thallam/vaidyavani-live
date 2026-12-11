@@ -226,27 +226,6 @@ export function WaitingDisplayPage() {
         </div>
       )}
 
-      {Array.isArray((data as any)?.doctorsAvailability) && (data as any).doctorsAvailability.length > 0 && (
-        <div className="px-6 pt-3 flex flex-wrap gap-2">
-          {(data as any).doctorsAvailability.map((d: any) => (
-            <div
-              key={d.doctorId}
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-medium ${
-                d.availabilityStatus === 'AVAILABLE'
-                  ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'
-                  : d.availabilityStatus === 'ON_BREAK'
-                    ? 'border-amber-400/40 bg-amber-400/15 text-amber-200'
-                    : 'border-rose-400/40 bg-rose-500/15 text-rose-200'
-              }`}
-            >
-              <span className="font-semibold">{d.doctorName}</span>
-              <span className="opacity-75">({d.roomNumber || d.department || 'OPD'})</span>
-              <span className="font-bold uppercase tracking-wide">{d.availabilityStatus}</span>
-            </div>
-          ))}
-        </div>
-      )}
-
       {error && (
         <div className="m-6 p-4 rounded-xl bg-danger/20 border border-danger/40 text-red-200 text-sm flex items-center justify-between">
           <span>{error}</span>

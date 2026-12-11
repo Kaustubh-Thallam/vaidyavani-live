@@ -6,7 +6,7 @@ import { Input } from '../components/Input';
 import { Badge } from '../components/Badge';
 import { WisprArchitectureModal } from '../components/WisprArchitectureModal';
 import { SilkHeroReveal, PourText, GlassShatter } from '../motion';
-import { Sparkles, Tv, AlertTriangle, QrCode, PhoneCall, Layers, Play } from 'lucide-react';
+import { Sparkles, Tv, AlertTriangle } from 'lucide-react';
 
 const DEMO_ACCOUNTS = [
   { label: 'Admin',          email: 'admin@demo.vaidyavani' },
@@ -75,41 +75,6 @@ export function LoginPage() {
               >
                 <Tv size={13} />
                 Lobby TV Board
-              </Link>
-              <Link
-                to="/book"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17] hover:opacity-90 transition-opacity"
-              >
-                <QrCode size={13} />
-                QR OP Booking
-              </Link>
-              <Link
-                to="/book?mode=voice"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-primary/40 text-primary dark:text-dark-primary hover:bg-primary/5 transition-colors"
-              >
-                <PhoneCall size={13} />
-                Voice Call Agent
-              </Link>
-              <Link
-                to="/showcase"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-border dark:border-dark-border hover:border-primary/40 transition-colors"
-              >
-                <Play size={13} />
-                Showcase Demo
-              </Link>
-              <Link
-                to="/simulation"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border border-emerald-500/40 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-300 hover:border-emerald-500 transition-colors"
-              >
-                <Sparkles size={13} />
-                Live E2E Simulation
-              </Link>
-              <Link
-                to="/architecture"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium border border-border dark:border-dark-border hover:border-primary/40 transition-colors"
-              >
-                <Layers size={13} />
-                E2E Architecture
               </Link>
               <Link
                 to="/known-limits"

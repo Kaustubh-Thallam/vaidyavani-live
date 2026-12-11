@@ -54,10 +54,7 @@ import {
   Mic,
   Volume2,
   AlertTriangle,
-  MessageCircle,
 } from 'lucide-react';
-import { StripToBagGuard } from '../components/StripToBagGuard';
-import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
 
 interface DispenseItem {
   drugId?: string;
@@ -120,7 +117,6 @@ export function PharmacyPage() {
   const [teachBackOverrideReason, setTeachBackOverrideReason] = useState('');
   const [unverifiedPrintOverrideReason, setUnverifiedPrintOverrideReason] = useState('');
   const [kitPrintData, setKitPrintData] = useState<any>(null);
-  const [waVisitId, setWaVisitId] = useState<string | null>(null);
 
   // Receive Stock Batch modal state
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -662,28 +658,15 @@ export function PharmacyPage() {
                         {dispensePlan.schedulePlan.firstDoseTiming?.[language] || 'Confirm each slot bag visually before sealing.'}
                       </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
-                      {selectedVisit?._id && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          icon={<MessageCircle size={14} />}
-                          onClick={() => setWaVisitId(selectedVisit._id)}
-                        >
-                          WhatsApp Card
-                        </Button>
-                      )}
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        icon={<Printer size={14} />}
-                        onClick={handlePrintSlotBags}
-                      >
-                        Print Slot Bags
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      icon={<Printer size={14} />}
+                      onClick={handlePrintSlotBags}
+                    >
+                      Print Slot Bags
+                    </Button>
                   </div>
 
                   {!allFormularyVerified && (
@@ -709,19 +692,6 @@ export function PharmacyPage() {
                       {dispensePlan.schedulePlan.honestFit.reason}
                     </FlagBanner>
                   )}
-
-                  <div className="mb-4">
-                    <StripToBagGuard
-                      slots={activeScheduleSlots.map((slot) => ({
-                        slot,
-                        items: dispensePlan.schedulePlan.slots[slot] || [],
-                      }))}
-                      onAllMatched={(matched) => {
-                        setConfirmedSlots((prev) => Array.from(new Set([...prev, ...matched])));
-                        toast.success('All medicine strips verified in matching dose bags!');
-                      }}
-                    />
-                  </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3 font-indic">
                     {activeScheduleSlots.map((slot) => {
@@ -1072,11 +1042,6 @@ export function PharmacyPage() {
           printedWithUnverifiedOverride={kitPrintData.printedWithUnverifiedOverride}
         />
       )}
-      <WhatsAppThreadModal
-        open={Boolean(waVisitId)}
-        onClose={() => setWaVisitId(null)}
-        visitId={waVisitId || undefined}
-      />
     </AppLayout>
   );
 }

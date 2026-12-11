@@ -19,9 +19,6 @@ import {
   Sparkles,
   Rocket,
   AlertTriangle,
-  QrCode,
-  Layers,
-  Play,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -56,10 +53,6 @@ export const NAV_ITEMS: NavItem[] = [
   { key: 'motion',     label: 'Motion Lab',  path: '/dev/motion',       icon: Sparkles,      roles: ['admin'], group: 'admin' },
   { key: 'patients',   label: 'Patients',    path: '/patients',         icon: FileText,      roles: ['admin', 'doctor', 'receptionist'], group: 'admin' },
   { key: 'display',    label: 'Waiting TV',  path: '/display',          icon: Tv,            roles: ['admin', 'doctor', 'receptionist'], group: 'admin' },
-  { key: 'book-qr',    label: 'QR Booking',  path: '/book',             icon: QrCode,        roles: ['admin', 'receptionist', 'nurse', 'doctor', 'attendant'], group: 'admin' },
-  { key: 'showcase',   label: 'Showcase',    path: '/showcase',         icon: Play,          roles: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'], group: 'admin' },
-  { key: 'simulation', label: 'Live Sim',    path: '/simulation',       icon: Sparkles,      roles: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'], group: 'admin' },
-  { key: 'arch',       label: 'E2E Flow',    path: '/architecture',     icon: Layers,        roles: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'], group: 'admin' },
   { key: 'limits',     label: 'Known Limits', path: '/known-limits',    icon: AlertTriangle, roles: ['admin', 'receptionist', 'nurse', 'doctor', 'lab_technician', 'pharmacist', 'billing', 'attendant'], group: 'admin' },
 ];
 

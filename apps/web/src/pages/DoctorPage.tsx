@@ -38,10 +38,7 @@ import {
   transitionVisit, undoVisitTransition, generateCareCardLink, updateVisitPriority,
   callNextPatient, markPatientAbsent, recallVisit, setDoctorDelay,
 } from '../lib/api-actions';
-import { Stethoscope, Plus, Trash2, ShieldAlert, Printer, History, Repeat, BookmarkPlus, ChevronDown, ChevronUp, UserX, BellRing, Clock, ArrowRight, MessageCircle } from 'lucide-react';
-import { DoctorCabinControlBar } from '../components/DoctorCabinControlBar';
-import { DoctorAiAdvisorCard } from '../components/DoctorAiAdvisorCard';
-import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
+import { Stethoscope, Plus, Trash2, ShieldAlert, Printer, History, Repeat, BookmarkPlus, ChevronDown, ChevronUp, UserX, BellRing, Clock, ArrowRight } from 'lucide-react';
 
 interface Med {
   drugCode: string;
@@ -83,7 +80,6 @@ export function DoctorPage() {
   const [prioEditOpen, setPrioEditOpen] = useState(false);
   const [nextPrioLevel, setNextPrioLevel] = useState<PriorityLevel>('P4');
   const [prioReason, setPrioReason] = useState('');
-  const [waVisitId, setWaVisitId] = useState<string | null>(null);
   const vf = useVoiceFields();
 
   const triaged = useQuery({ queryKey: ['queue', 'TRIAGED'], queryFn: () => getQueue('TRIAGED'), refetchInterval: 5000 });
@@ -557,9 +553,8 @@ export function DoctorPage() {
       title="Doctor workspace"
       subtitle={`Consult, prescribe, review history, and approve${user?.roomNumber ? ` · ${user.roomNumber}` : ''}${user?.department ? ` (${user.department})` : ''}`}
     >
-      <div className="no-print space-y-3">
+      <div className="no-print">
         <ClinicalDisclaimer />
-        <DoctorCabinControlBar currentDoctorId={user?.id} />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 mt-4">
           {/* Left Queue */}
           <div className="lg:col-span-3 space-y-3">
@@ -694,15 +689,6 @@ export function DoctorPage() {
                       onClick={() => recallMut.mutate()}
                     >
                       Recall
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="secondary"
-                      icon={<MessageCircle size={14} />}
-                      onClick={() => setWaVisitId(selectedVisit._id)}
-                    >
-                      WhatsApp
                     </Button>
                     <Button
                       type="button"
@@ -872,43 +858,6 @@ export function DoctorPage() {
                     )}
                   </div>
                 )}
-
-                <div className="mt-4">
-                  <DoctorAiAdvisorCard
-                    visitId={selectedVisit._id}
-                    complaint={complaint}
-                    onApplyDiagnosis={(dx) => {
-                      setDiagnosis(dx);
-                      vf.markEdited('diagnosis');
-                      toast.success(`Applied suggested diagnosis: ${dx}`);
-                    }}
-                    onApplyLabs={(labs) => {
-                      setLabOrders((prev) => Array.from(new Set([...prev.filter(Boolean), ...labs])));
-                      vf.markEdited('labOrders');
-                      toast.success(`Applied ${labs.length} suggested lab order(s).`);
-                    }}
-                    onApplyMedications={(suggestedMeds) => {
-                      const mapped: Med[] = suggestedMeds.map((m) => ({
-                        drugCode: m.drugCode,
-                        name: m.name,
-                        doseMg: String(m.doseMg || 500),
-                        frequency: m.frequency || '1-0-1',
-                        days: String(m.days || 3),
-                        instructions: m.instructions || '',
-                        dosageForm: m.dosageForm || 'tablet',
-                        quantityPerDose: m.quantityPerDose != null ? String(m.quantityPerDose) : '1',
-                        unit: m.unit || 'tablet',
-                        foodRelation: m.foodRelation || 'after_food',
-                      }));
-                      setMeds((prev) => {
-                        const existingCodes = new Set(prev.map((x) => x.drugCode));
-                        return [...prev, ...mapped.filter((x) => !existingCodes.has(x.drugCode))];
-                      });
-                      vf.markEdited('medications');
-                      toast.success(`Added ${mapped.length} allergy-filtered medication(s).`);
-                    }}
-                  />
-                </div>
 
                 <form onSubmit={handleSave} className="mt-4 space-y-4">
                   <FieldRow label="Complaint" field="complaint" value={complaint} onChange={setComplaint}
@@ -1221,11 +1170,6 @@ export function DoctorPage() {
           unverifiedDrugCodes={unverifiedDrugCodes}
         />
       )}
-      <WhatsAppThreadModal
-        open={Boolean(waVisitId)}
-        onClose={() => setWaVisitId(null)}
-        visitId={waVisitId || undefined}
-      />
     </AppLayout>
   );
 }

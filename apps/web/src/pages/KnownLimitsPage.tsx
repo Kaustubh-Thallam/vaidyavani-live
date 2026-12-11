@@ -41,10 +41,9 @@ const LIMIT_CARDS = [
   {
     icon: Cpu,
     badge: 'Default Simulated Gateways',
-    title: 'External Messaging, Ollama AI, ABHA & Payment Gateways',
+    title: 'External Messaging, ABHA & Payment Gateways',
     points: [
-      'Out-of-the-box deployments run MESSAGING_PROVIDER=simulated, ABHA_PROVIDER=simulated, and PAYMENT_PROVIDER=simulated with zero external credentials — Meta Cloud WhatsApp v21.0 payloads and Medicine Cards simulate seamlessly in the in-app WhatsApp Thread Viewer.',
-      'Local Ollama AI Clinical Advisor (127.0.0.1:11434) automatically falls back to deterministic zero-key clinical rules whenever Ollama is unavailable or slow, while final Rx approval still enforces deterministic 422 SAFETY_BLOCK.',
+      'Out-of-the-box deployments run MESSAGING_PROVIDER=simulated, ABHA_PROVIDER=simulated, and PAYMENT_PROVIDER=simulated with zero external credentials.',
       'Patient care, ABHA bundles, and DPDP workflows align conceptually with NHA ABDM and India DPDP Act 2023 principles but hold zero official ABDM M1–M3 or DPDP audit certification.',
     ],
   },

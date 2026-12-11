@@ -22,8 +22,6 @@ import { useCalmMode, usePrefersReducedMotion, useVoiceCaptureActive } from '../
 import {
   registerPatient,
   lookupPatients,
-  recommendBookingSpecialist,
-  getPublicClinicRoster,
   getFeeEstimate,
   createVisitForExistingPatient,
   getQueue,
@@ -32,10 +30,7 @@ import {
   sendCareCard,
 } from '../lib/api-actions';
 import { QrCodeSvg } from '../components/QrCodeSvg';
-import { Printer, ExternalLink, Send, UserCheck, X, IndianRupee, Eye, EyeOff, ChevronUp, ChevronDown, PanelRightClose, PanelRightOpen, MessageCircle, Stethoscope, Sparkles } from 'lucide-react';
-import { PreBookingScanBar } from '../components/PreBookingScanBar';
-import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
-import { useDebouncedValue } from '../hooks/usePerformance';
+import { Printer, ExternalLink, Send, UserCheck, X, IndianRupee, Eye, EyeOff, ChevronUp, ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 
 const ReceptionStage = lazy(() => import('../motion/ReceptionStage'));
 const REGISTERED_COLLAPSE_KEY = 'vv-reception-registered-collapsed';
@@ -193,32 +188,6 @@ export function ReceptionPage() {
     };
   }, [form.phone, form.name, returningPatient]);
 
-  const [waVisitId, setWaVisitId] = useState<string | null>(null);
-  const [selectedDoctorId, setSelectedDoctorId] = useState<string>('');
-  const [doctorSelectMode, setDoctorSelectMode] = useState<'recommended' | 'specific'>('recommended');
-
-  const rosterQ = useQuery({
-    queryKey: ['public-clinic-roster-reception'],
-    queryFn: () => getPublicClinicRoster(),
-    staleTime: 15_000,
-  });
-
-  const debouncedComplaint = useDebouncedValue(form.complaint, 280);
-  const debouncedAge = useDebouncedValue(form.age, 280);
-  const specialistQ = useQuery({
-    queryKey: ['reception-specialist-rec', rosterQ.data?.hospital?.id || '', debouncedComplaint, debouncedAge, form.sex],
-    queryFn: () =>
-      recommendBookingSpecialist({
-        hospitalId: rosterQ.data?.hospital?.id,
-        complaint: debouncedComplaint,
-        age: debouncedAge ? Number(debouncedAge) : undefined,
-        sex: form.sex,
-        language: form.preferredLanguage,
-      }),
-    enabled: Boolean(rosterQ.data?.hospital?.id && debouncedComplaint.trim().length >= 2),
-    staleTime: 10_000,
-  });
-
   const queue = useQuery({ queryKey: ['queue', 'REGISTERED'], queryFn: () => getQueue('REGISTERED') });
   const feeEstimateQ = useQuery({
     queryKey: ['fee-estimate', returningPatient?._id || 'new'],
@@ -229,8 +198,6 @@ export function ReceptionPage() {
     setReturningPatient(null);
     setMatches([]);
     setForm(EMPTY_FORM);
-    setSelectedDoctorId('');
-    setDoctorSelectMode('recommended');
     setPendingDraft(null);
     writeTabDraft(null);
     void clearDraft('reception-draft');
@@ -385,10 +352,6 @@ export function ReceptionPage() {
           consents,
           accessibilityFlags,
           consent,
-          assignedDoctor:
-            doctorSelectMode === 'specific' && selectedDoctorId
-              ? selectedDoctorId
-              : specialistQ.data?.recommendedDoctor?._id || undefined,
         },
       });
       return;
@@ -412,10 +375,6 @@ export function ReceptionPage() {
       consents,
       accessibilityFlags,
       consent,
-      assignedDoctor:
-        doctorSelectMode === 'specific' && selectedDoctorId
-          ? selectedDoctorId
-          : specialistQ.data?.recommendedDoctor?._id || undefined,
     };
 
     if (!navigator.onLine) {
@@ -588,8 +547,6 @@ export function ReceptionPage() {
 
       <div className="no-print reception-frosted-surface grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 max-w-[740px] w-full space-y-4 transition-all duration-300">
-          <PreBookingScanBar onCheckedIn={(res) => onRegistrationSuccess(res, false)} />
-
           <VoiceConsole
             desk="reception"
             language={language}
@@ -825,55 +782,6 @@ export function ReceptionPage() {
                 onChange={(v) => !returningPatient && setForm((f) => ({ ...f, abhaId: v }))}
                 placeholder="91-1234-5678-9012"
               />
-              <div className="md:col-span-2 rounded-xl border border-primary/20 dark:border-dark-primary/25 bg-primary/[0.03] dark:bg-dark-primary/[0.05] p-3 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-primary dark:text-dark-primary">
-                    <Stethoscope size={14} /> Doctor Selection &amp; Specialist Recommender
-                  </span>
-                  <div className="flex rounded-lg border border-border dark:border-dark-border overflow-hidden text-[11px] font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setDoctorSelectMode('recommended')}
-                      className={`px-2.5 py-1 ${doctorSelectMode === 'recommended' ? 'bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17]' : 'bg-white dark:bg-dark-card'}`}
-                    >
-                      Auto Recommended
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setDoctorSelectMode('specific')}
-                      className={`px-2.5 py-1 ${doctorSelectMode === 'specific' ? 'bg-primary text-white dark:bg-dark-primary dark:text-[#0F1A17]' : 'bg-white dark:bg-dark-card'}`}
-                    >
-                      Choose Specific Doctor
-                    </button>
-                  </div>
-                </div>
-                {specialistQ.data?.recommendation && (
-                  <p className="text-xs text-ink/80 dark:text-dark-ink/80 flex items-center gap-1.5">
-                    <Sparkles size={13} className="text-primary dark:text-dark-primary shrink-0" />
-                    <span>
-                      Suggested: <strong>{specialistQ.data.recommendation.department}</strong>
-                      {specialistQ.data.recommendedDoctor
-                        ? ` → ${specialistQ.data.recommendedDoctor.name} (~${specialistQ.data.recommendedDoctor.p50Minutes}m wait)`
-                        : ''}
-                    </span>
-                  </p>
-                )}
-                {doctorSelectMode === 'specific' && (
-                  <select
-                    value={selectedDoctorId}
-                    onChange={(e) => setSelectedDoctorId(e.target.value)}
-                    aria-label="Select assigned doctor"
-                    className="w-full rounded-lg border border-border dark:border-dark-border bg-white dark:bg-dark-card px-3 py-1.5 text-xs"
-                  >
-                    <option value="">Auto-assign recommended doctor</option>
-                    {(rosterQ.data?.doctors || []).map((doc) => (
-                      <option key={doc.id} value={doc.id} disabled={doc.availabilityStatus === 'STOPPED'}>
-                        {doc.name} ({doc.department} · {doc.availabilityStatus} · {doc.waitingCount} waiting)
-                      </option>
-                    ))}
-                  </select>
-                )}
-              </div>
               <FieldRow
                 label="Reading & schedule help"
                 field="readingHelp"
@@ -1067,16 +975,6 @@ export function ReceptionPage() {
                         Medicine Hub ({lastRegistered.medicineCode})
                       </Button>
                     )}
-                    {lastRegistered.visit?._id && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        icon={<MessageCircle size={14} />}
-                        onClick={() => setWaVisitId(lastRegistered.visit._id)}
-                      >
-                        WhatsApp Thread
-                      </Button>
-                    )}
                     {lastRegistered.careCardUrl && (
                       <Button size="sm" variant="secondary" icon={<ExternalLink size={14} />} onClick={() => window.open(lastRegistered.careCardUrl, '_blank', 'noopener,noreferrer')}>
                         Open Care Card
@@ -1172,11 +1070,6 @@ export function ReceptionPage() {
           pinUnlockHint={lastRegistered.pinUnlockHint}
         />
       )}
-      <WhatsAppThreadModal
-        open={Boolean(waVisitId)}
-        onClose={() => setWaVisitId(null)}
-        visitId={waVisitId || undefined}
-      />
     </AppLayout>
   );
 }

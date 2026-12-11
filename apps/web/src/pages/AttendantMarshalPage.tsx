@@ -119,14 +119,9 @@ export function AttendantMarshalPage() {
                   <p className="font-semibold">{doc.name}</p>
                   <p className="text-xs text-ink/75 dark:text-dark-ink/75">{doc.roomNumber} · {doc.department}</p>
                 </div>
-                <div className="flex flex-col items-end gap-1">
-                  <Badge variant={(doc as any).availabilityStatus === 'STOPPED' ? 'danger' : (doc as any).availabilityStatus === 'ON_BREAK' ? 'warning' : 'success'}>
-                    {(doc as any).availabilityStatus || 'AVAILABLE'}
-                  </Badge>
-                  <Badge variant={doc.runningLateMinutes >= 5 ? 'warning' : 'success'}>
-                    {doc.runningLateMinutes >= 5 ? `+${doc.runningLateMinutes}m late` : `${doc.waitingCount} waiting`}
-                  </Badge>
-                </div>
+                <Badge variant={doc.runningLateMinutes >= 5 ? 'warning' : 'success'}>
+                  {doc.runningLateMinutes >= 5 ? `+${doc.runningLateMinutes}m late` : `${doc.waitingCount} waiting`}
+                </Badge>
               </div>
               <div className="flex flex-wrap gap-2 mt-3">
                 <Button

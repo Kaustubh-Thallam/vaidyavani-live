@@ -13,20 +13,14 @@ import {
   triggerDryRunOutbox,
   simulateInboundWebhook,
   triggerChaosDay,
-  getLiveCommsStatus,
-  syncLiveWebhooks,
-  sendLiveTestWhatsapp,
-  triggerLiveTestVoiceCall,
 } from '../lib/api-actions';
-import { BellRing, RotateCcw, RefreshCw, Send, PhoneCall, MessageSquare, Flame, Code, Volume2, MessageCircle, Globe, Radio } from 'lucide-react';
-import { WhatsAppThreadModal } from '../components/WhatsAppThreadModal';
+import { BellRing, RotateCcw, Send, PhoneCall, MessageSquare, Flame, Code, Volume2 } from 'lucide-react';
 
 export function AdminOutboxPage() {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState('');
   const [channelFilter, setChannelFilter] = useState('');
   const [selectedPayload, setSelectedPayload] = useState<any | null>(null);
-  const [waTarget, setWaTarget] = useState<{ visitId?: string; bookingCode?: string } | null>(null);
 
   // Dry-run sender state
   const [dryPhone, setDryPhone] = useState('+919900011223');
@@ -48,61 +42,6 @@ export function AdminOutboxPage() {
     queryKey: ['admin-outbox', statusFilter, channelFilter],
     queryFn: () => getAdminOutbox({ status: statusFilter || undefined, channel: channelFilter || undefined, limit: 60 }),
     refetchInterval: 8000,
-  });
-
-  const [livePhone, setLivePhone] = useState('+919876543210');
-  const [liveLang, setLiveLang] = useState<'en' | 'hi' | 'te'>('en');
-  const [liveResult, setLiveResult] = useState<string | null>(null);
-
-  const liveStatusQ = useQuery({
-    queryKey: ['admin-live-comms-status'],
-    queryFn: getLiveCommsStatus,
-    staleTime: 15_000,
-  });
-
-  const liveWaMut = useMutation({
-    mutationFn: () => sendLiveTestWhatsapp({ phone: livePhone, language: liveLang, includeCardImage: true }),
-    onSuccess: (res) => {
-      setLiveResult(
-        `WhatsApp [${res.delivery.provider} · ${res.delivery.badge}] ID ${res.delivery.messageId} sent to ${res.delivery.to}`,
-      );
-      toast.success(`WhatsApp dispatch succeeded (${res.delivery.provider}).`);
-      queryClient.invalidateQueries({ queryKey: ['admin-outbox'] });
-    },
-    onError: (err: any) => {
-      setLiveResult(`Error: ${err.message}`);
-      toast.error(err.message);
-    },
-  });
-
-  const liveCallMut = useMutation({
-    mutationFn: () => triggerLiveTestVoiceCall({ phone: livePhone, language: liveLang }),
-    onSuccess: (res) => {
-      setLiveResult(`Live AI Call queued (${res.call.callSid}) to ${res.call.to} from ${res.call.from}`);
-      toast.success(`Ringing ${res.call.to} now via Twilio Programmable Voice!`);
-    },
-    onError: (err: any) => {
-      setLiveResult(`Call setup info: ${err.message}`);
-      toast.error(err.message);
-    },
-  });
-
-  const syncWebhooksMut = useMutation({
-    mutationFn: () => syncLiveWebhooks(window.location.origin.startsWith('https://') ? window.location.origin : undefined),
-    onSuccess: (res) => {
-      if (res.ok) {
-        setLiveResult(`Twilio Voice webhook synced (${res.voiceNumber}) -> ${res.voiceUrl}`);
-        toast.success(`Twilio Voice (${res.voiceNumber}) synced to ${res.baseUrl}`);
-      } else {
-        setLiveResult(`Sync info: ${res.reason}`);
-        toast.info(res.reason || 'Webhook sync skipped');
-      }
-      queryClient.invalidateQueries({ queryKey: ['admin-live-comms-status'] });
-    },
-    onError: (err: any) => {
-      setLiveResult(`Sync error: ${err.message}`);
-      toast.error(err.message);
-    },
   });
 
   const retryMut = useMutation({
@@ -168,83 +107,6 @@ export function AdminOutboxPage() {
             Trigger Chaos Day Demo
           </Button>
         </div>
-
-        {/* Live Telephony & Real WhatsApp Cloud Setup / Tester */}
-        <Card padding="lg" className="space-y-4 border-primary/25 dark:border-dark-primary/30">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>Live Phone Call (Twilio Voice) &amp; Real WhatsApp Gateway</CardTitle>
-              <p className="text-xs text-ink/75 dark:text-dark-ink/75 mt-0.5">
-                Connect Meta WhatsApp Cloud API or Twilio credentials in <code>.env</code> + an HTTPS tunnel (<code>cloudflared tunnel --url http://localhost:4000</code>) to answer real phone calls and send real WhatsApp PNG Care Cards.
-              </p>
-            </div>
-            {liveStatusQ.data && (
-              <div className="flex flex-wrap gap-1.5">
-                <Badge variant={liveStatusQ.data.messagingSimulated ? 'warning' : 'success'}>
-                  <Radio size={11} className="mr-1" />
-                  WhatsApp: {liveStatusQ.data.activeMessagingProvider}
-                </Badge>
-                <Badge variant={liveStatusQ.data.twilioVoiceConfigured ? 'success' : 'warning'}>
-                  <PhoneCall size={11} className="mr-1" />
-                  PSTN Voice: {liveStatusQ.data.twilioVoiceConfigured ? 'Ready' : 'Needs TWILIO_*'}
-                </Badge>
-                <Badge variant={liveStatusQ.data.isPublicHttps ? 'success' : 'warning'}>
-                  <Globe size={11} className="mr-1" />
-                  {liveStatusQ.data.isPublicHttps ? 'HTTPS Public' : 'Local URL'}
-                </Badge>
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
-            <div className="space-y-2 rounded-xl bg-cream/70 dark:bg-dark-bg p-3 border border-border dark:border-dark-border">
-              <p className="font-semibold text-ink dark:text-dark-ink">Active Webhook Callback URLs</p>
-              <div className="space-y-1 font-mono text-[11px] break-all text-ink/80 dark:text-dark-ink/80">
-                <p><strong>Twilio Voice:</strong> {liveStatusQ.data?.webhookUrls.twilioVoiceInbound || '/api/v1/webhooks/twilio/voice'}</p>
-                <p><strong>Twilio WhatsApp:</strong> {liveStatusQ.data?.webhookUrls.twilioWhatsappInbound || '/api/v1/webhooks/twilio/whatsapp'}</p>
-                <p><strong>Meta Cloud Webhook:</strong> {liveStatusQ.data?.webhookUrls.metaWhatsappWebhook || '/api/v1/webhooks/meta-whatsapp'}</p>
-              </div>
-            </div>
-
-            <div className="space-y-2.5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <input
-                  value={livePhone}
-                  onChange={(e) => setLivePhone(e.target.value)}
-                  aria-label="Live destination phone number"
-                  placeholder="+919876543210"
-                  className="sm:col-span-2 px-3 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-sm"
-                />
-                <select
-                  aria-label="Live test language"
-                  value={liveLang}
-                  onChange={(e) => setLiveLang(e.target.value as any)}
-                  className="px-2.5 py-2 rounded-xl border border-border dark:border-dark-border bg-white dark:bg-dark-card text-xs"
-                >
-                  <option value="en">English (EN)</option>
-                  <option value="hi">हिन्दी (HI)</option>
-                  <option value="te">తెలుగు (TE)</option>
-                </select>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button size="sm" loading={liveWaMut.isPending} onClick={() => liveWaMut.mutate()} icon={<MessageCircle size={14} />}>
-                  Send Test WhatsApp + PNG Card
-                </Button>
-                <Button size="sm" variant="secondary" loading={liveCallMut.isPending} onClick={() => liveCallMut.mutate()} icon={<PhoneCall size={14} />}>
-                  Place Live AI Voice Call
-                </Button>
-                <Button size="sm" variant="secondary" loading={syncWebhooksMut.isPending} onClick={() => syncWebhooksMut.mutate()} icon={<RefreshCw size={14} />}>
-                  Sync Twilio Webhooks
-                </Button>
-              </div>
-              {liveResult && (
-                <p className="text-[11px] font-medium text-ink dark:text-dark-ink bg-cream dark:bg-dark-bg px-3 py-1.5 rounded-lg border border-border dark:border-dark-border">
-                  {liveResult}
-                </p>
-              )}
-            </div>
-          </div>
-        </Card>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
           <StatCard label="Delivered" value={summary.delivered || 0} icon={<BellRing size={16} />} />
           <StatCard label="Sent (Simulated)" value={summary.sent || 0} icon={<Send size={16} />} />
@@ -467,21 +329,6 @@ export function AdminOutboxPage() {
                       </Badge>
                     </td>
                     <td className="py-2.5 align-top text-right whitespace-nowrap space-x-1">
-                      {(item.visitId || item.metadata?.bookingCode) && (
-                        <Button
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            setWaTarget({
-                              visitId: typeof item.visitId === 'object' ? item.visitId?._id : item.visitId,
-                              bookingCode: item.metadata?.bookingCode,
-                            })
-                          }
-                          icon={<MessageCircle size={13} />}
-                        >
-                          Thread
-                        </Button>
-                      )}
                       <Button size="sm" variant="ghost" onClick={() => setSelectedPayload(item)} icon={<Code size={13} />}>
                         Payload
                       </Button>
@@ -516,12 +363,6 @@ export function AdminOutboxPage() {
           </div>
         )}
       </Modal>
-      <WhatsAppThreadModal
-        open={Boolean(waTarget)}
-        onClose={() => setWaTarget(null)}
-        visitId={waTarget?.visitId}
-        bookingCode={waTarget?.bookingCode}
-      />
     </AppLayout>
   );
 }

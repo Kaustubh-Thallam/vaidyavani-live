@@ -24,9 +24,11 @@ import {
   ExternalLink,
   Maximize2,
   Minimize2,
+  Sun,
+  Moon,
 } from 'lucide-react';
 import { Badge, Button, Card } from '../components';
-import { ThemeToggle } from '../components/Sidebar';
+import { useTheme } from '../hooks/useTheme';
 import { api } from '../lib/api-client';
 import { useAuthStore } from '../lib/auth-store';
 import { resetLiveSimulation, runLiveSimulationStep } from '../lib/api-actions';
@@ -64,6 +66,7 @@ const SIM_STAGES = [
 ];
 
 export default function SimulationPage() {
+  const { resolved: themeResolved, setTheme } = useTheme();
   const [scenarioId, setScenarioId] = useState<ScenarioId>('fever_lab');
   const [running, setRunning] = useState(false);
   const [stopped, setStopped] = useState(false);
@@ -362,7 +365,14 @@ export default function SimulationPage() {
           </div>
 
           <div className="flex items-center gap-2 flex-wrap">
-            <ThemeToggle collapsed />
+            <button
+              type="button"
+              onClick={() => setTheme(themeResolved === 'dark' ? 'light' : 'dark')}
+              aria-label={`Switch to ${themeResolved === 'dark' ? 'light' : 'dark'} theme`}
+              className="p-2 rounded-lg border border-border dark:border-dark-border hover:border-primary/40"
+            >
+              {themeResolved === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
+            </button>
             <Link to="/showcase" className="text-xs font-medium px-3 py-1.5 rounded-lg border border-border dark:border-dark-border hover:border-primary/40">
               Visual Showcase
             </Link>
