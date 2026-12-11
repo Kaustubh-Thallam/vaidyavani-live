@@ -13,7 +13,7 @@ export function useSocketQueue() {
   useEffect(() => {
     if (!user) return;
 
-    const socket: Socket = io({
+    const socket: Socket = io(import.meta.env.VITE_SOCKET_URL || '/', {
       withCredentials: true,
       transports: ['websocket', 'polling'],
       reconnectionAttempts: 5,

@@ -67,7 +67,7 @@ export function WaitingDisplayPage() {
     fetchQueue();
     const poll = setInterval(fetchQueue, 8000);
 
-    const socket = io('/', {
+    const socket = io(import.meta.env.VITE_SOCKET_URL || '/', {
       withCredentials: true,
       transports: ['websocket', 'polling'],
       ...(activeToken && !user ? { auth: { displayToken: activeToken } } : {}),

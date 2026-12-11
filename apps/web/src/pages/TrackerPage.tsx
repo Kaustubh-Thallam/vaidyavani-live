@@ -127,7 +127,7 @@ export function TrackerPage() {
 
   useEffect(() => {
     if (!normalizedCode || normalizedCode.length < 6) return;
-    const socket = io('/', {
+    const socket = io(import.meta.env.VITE_SOCKET_URL || '/', {
       transports: ['websocket', 'polling'],
       auth: { trackerCode: normalizedCode },
     });

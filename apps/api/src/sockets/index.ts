@@ -70,7 +70,14 @@ export function setupSocketIO(httpServer: HttpServer): Server {
         if (env.NODE_ENV !== 'production' || env.CLINIC_EDGE_MODE === 'true') {
           return cb(null, isClinicLanOrigin(origin));
         }
-        return cb(null, !origin || origin === env.CLIENT_ORIGIN);
+        const allowed = new Set(
+          [
+            ...env.CLIENT_ORIGIN.split(',').map((s) => s.trim().replace(/\/+$/, '')),
+            (process.env.RENDER_EXTERNAL_URL || '').trim().replace(/\/+$/, ''),
+            (process.env.PUBLIC_BASE_URL || env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, ''),
+          ].filter((s) => s && s.toLowerCase() !== 'auto'),
+        );
+        return cb(null, !origin || allowed.has(origin.replace(/\/+$/, '')));
       },
       credentials: true,
     },
