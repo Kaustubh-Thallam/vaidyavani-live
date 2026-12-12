@@ -700,7 +700,7 @@ export async function getSystemMetrics() {
   return api.get('/admin/metrics');
 }
 
-export async function getLiveCommsStatus() {
+export async function getLiveCommsStatus(probe = false) {
   return api.get<{
     activeMessagingProvider: string;
     messagingSimulated: boolean;
@@ -714,7 +714,12 @@ export async function getLiveCommsStatus() {
       twilioWhatsappInbound: string;
       metaWhatsappWebhook: string;
     };
-  }>('/admin/live-comms/status');
+    metaHealth?: {
+      canSendMessage: string;
+      displayPhoneNumber?: string;
+      errors: Array<{ entityType: string; code: number; description: string }>;
+    };
+  }>(`/admin/live-comms/status${probe ? '?probe=true' : ''}`);
 }
 
 export async function sendLiveTestWhatsapp(data: {

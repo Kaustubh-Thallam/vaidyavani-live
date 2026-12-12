@@ -98,15 +98,15 @@ export function AdminOutboxPage() {
 
   const liveStatusQ = useQuery({
     queryKey: ['admin-live-comms-status'],
-    queryFn: getLiveCommsStatus,
-    staleTime: 15_000,
+    queryFn: () => getLiveCommsStatus(true),
+    staleTime: 30_000,
   });
 
   const liveWaMut = useMutation({
     mutationFn: () => sendLiveTestWhatsapp({ phone: livePhone, language: liveLang, includeCardImage: true }),
     onSuccess: (res) => {
-      setLiveResult(`WhatsApp [${res.delivery.provider} · ${res.delivery.badge}] ID ${res.delivery.messageId} sent to ${res.delivery.to}`);
-      toast.success(`WhatsApp dispatch succeeded (${res.delivery.provider}).`);
+      setLiveResult(`Accepted by ${res.delivery.provider} (${res.delivery.badge}) ID ${res.delivery.messageId} for ${res.delivery.to} — confirm webhook status below in ~5s`);
+      toast.success(`Dispatched to ${res.delivery.provider}; watch Outbox table below for async delivery confirmation.`);
       queryClient.invalidateQueries({ queryKey: ['admin-outbox'] });
     },
     onError: (err: any) => toast.error(err.message),
@@ -177,6 +177,11 @@ export function AdminOutboxPage() {
                   <Radio size={11} className="mr-1" />
                   WhatsApp: {liveStatusQ.data.activeMessagingProvider}
                 </Badge>
+                {liveStatusQ.data.metaHealth && (
+                  <Badge variant={liveStatusQ.data.metaHealth.canSendMessage === 'AVAILABLE' ? 'success' : 'danger'}>
+                    Meta WABA: {liveStatusQ.data.metaHealth.canSendMessage}
+                  </Badge>
+                )}
                 <Badge variant={liveStatusQ.data.twilioVoiceConfigured ? 'success' : 'warning'}>
                   <PhoneCall size={11} className="mr-1" />
                   PSTN Voice: {liveStatusQ.data.twilioVoiceConfigured ? 'Ready' : 'Needs TWILIO_*'}
@@ -188,6 +193,19 @@ export function AdminOutboxPage() {
               </div>
             )}
           </div>
+
+          {liveStatusQ.data?.metaHealth && liveStatusQ.data.metaHealth.canSendMessage !== 'AVAILABLE' && (
+            <div className="rounded-xl border border-danger/40 bg-danger-light/60 dark:bg-danger/15 px-3 py-2 text-xs text-danger-dark dark:text-red-200 space-y-0.5">
+              <p className="font-semibold">
+                Meta Cloud API Health: {liveStatusQ.data.metaHealth.canSendMessage} ({liveStatusQ.data.metaHealth.displayPhoneNumber || 'WABA'})
+              </p>
+              {liveStatusQ.data.metaHealth.errors.map((e, idx) => (
+                <p key={idx} className="text-[11px]">
+                  • {e.entityType} #{e.code}: {e.description}
+                </p>
+              ))}
+            </div>
+          )}
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 text-xs">
             <div className="space-y-1.5 rounded-xl bg-cream/70 dark:bg-dark-bg p-3 border border-border dark:border-dark-border font-mono text-[11px] break-all text-ink/80 dark:text-dark-ink/80">

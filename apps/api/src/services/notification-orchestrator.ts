@@ -361,6 +361,15 @@ export function isClinicEdgeLanMode(): boolean {
   return process.env.CLINIC_EDGE_MODE === 'true' || env.CLINIC_EDGE_MODE === 'true';
 }
 
+function isNonRetriableProviderError(err: any): boolean {
+  const msg = String(err?.message || '');
+  const code = Number(err?.metaErrorCode || err?.code || 0);
+  return (
+    [131030, 131031, 131000, 141006, 141010, 190, 21608, 63015, 63038, 21219].includes(code) ||
+    /(131030|131031|141006|141010|131000|21608|63015|63038|21219|exceeded the 50 daily|allowed list|not been verified|Business Account locked)/i.test(msg)
+  );
+}
+
 export async function dispatchOutboxItem(item: INotificationOutbox): Promise<INotificationOutbox> {
   if (item.dryRun || item.status === 'stopped' || item.status === 'skipped' || item.status === 'sent' || item.status === 'delivered') {
     return item;
@@ -398,6 +407,7 @@ export async function dispatchOutboxItem(item: INotificationOutbox): Promise<INo
   const activeSmsAdapter = (item.metadata as any)?.simulateOnly === true ? simulatedSmsAdapter : smsAdapter;
 
   const errors: string[] = [];
+  let permanentFailure = false;
   for (const ch of tryChannels) {
     try {
       const adapterChannel: 'sms' | 'whatsapp' = ch === 'whatsapp' ? 'whatsapp' : 'sms';
@@ -428,11 +438,17 @@ export async function dispatchOutboxItem(item: INotificationOutbox): Promise<INo
       return item;
     } catch (err: any) {
       errors.push(`${ch}: ${err?.message || 'dispatch failed'}`);
+      if (isNonRetriableProviderError(err)) {
+        permanentFailure = true;
+        // Stop cascading across SMS/Voice fallbacks when trial quota is exhausted or test recipient is unallowlisted
+        break;
+      }
     }
   }
   item.lastError = errors.join(' | ');
 
-  if (item.attempts >= item.maxAttempts) {
+  if (permanentFailure || item.attempts >= item.maxAttempts) {
+    item.attempts = Math.max(item.attempts, item.maxAttempts);
     item.status = 'failed';
   } else {
     item.status = 'pending';

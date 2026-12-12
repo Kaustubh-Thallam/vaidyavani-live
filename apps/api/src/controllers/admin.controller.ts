@@ -45,6 +45,7 @@ import {
   getAdapterModes,
   getLiveCommsReadiness,
   placeTwilioVoiceCall,
+  probeLiveCommsHealth,
   smsAdapter,
 } from '../services/adapters.js';
 import { collectSystemMetrics, formatPrometheusMetrics } from '../services/metrics.js';
@@ -879,7 +880,13 @@ export async function simulateInboundWebhook(req: Request, res: Response, next: 
 
 export async function getLiveCommsStatus(req: Request, res: Response, next: NextFunction) {
   try {
-    res.json(getLiveCommsReadiness(req));
+    const base = getLiveCommsReadiness(req);
+    if (req.query.probe === 'true') {
+      const diag = await probeLiveCommsHealth();
+      res.json({ ...base, ...diag });
+      return;
+    }
+    res.json(base);
   } catch (err) {
     next(err);
   }

@@ -741,6 +741,56 @@ export function getLiveCommsReadiness(req?: PublicOriginRequestLike) {
   };
 }
 
+/** Queries live Meta Graph API health_status (without exposing tokens) for Admin diagnostics. */
+export async function probeLiveCommsHealth(): Promise<{
+  metaHealth?: {
+    canSendMessage: string;
+    displayPhoneNumber?: string;
+    errors: Array<{ entityType: string; code: number; description: string }>;
+  };
+}> {
+  const token = readEnv('META_WA_ACCESS_TOKEN');
+  const phoneId = readEnv('META_WA_PHONE_NUMBER_ID');
+  const ver = readEnv('META_WA_API_VERSION') || 'v21.0';
+  if (!token || !phoneId || (process.env.NODE_ENV === 'test' && process.env.ALLOW_LIVE_ADAPTERS_IN_TEST !== 'true')) {
+    return {};
+  }
+  try {
+    const res = await fetch(
+      `https://graph.facebook.com/${ver}/${phoneId}?fields=display_phone_number,health_status`,
+      { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(5000) },
+    );
+    const data = (await res.json().catch(() => ({}))) as any;
+    const entities = Array.isArray(data?.health_status?.entities) ? data.health_status.entities : [];
+    const errors: Array<{ entityType: string; code: number; description: string }> = [];
+    for (const ent of entities) {
+      if (ent?.can_send_message === 'BLOCKED' && Array.isArray(ent.errors)) {
+        for (const e of ent.errors) {
+          errors.push({
+            entityType: String(ent.entity_type || 'META'),
+            code: Number(e?.error_code || 0),
+            description: String(e?.error_description || e?.possible_solution || 'Blocked by Meta'),
+          });
+        }
+      }
+    }
+    return {
+      metaHealth: {
+        canSendMessage: String(data?.health_status?.can_send_message || (res.ok ? 'UNKNOWN' : `HTTP_${res.status}`)),
+        displayPhoneNumber: typeof data?.display_phone_number === 'string' ? data.display_phone_number : undefined,
+        errors,
+      },
+    };
+  } catch (err: any) {
+    return {
+      metaHealth: {
+        canSendMessage: 'UNREACHABLE',
+        errors: [{ entityType: 'NETWORK', code: 0, description: String(err?.message || 'Timeout') }],
+      },
+    };
+  }
+}
+
 export function createSmsAdapter(): SmsWhatsAppAdapter {
   return {
     get isSimulated() {
