@@ -72,7 +72,7 @@ VaidyaVani connects **pre-arrival automated booking**, **voice-first clinical de
 
 ## End-to-End Architecture
 
-![VaidyaVani End-to-End Outpatient & Adherence Architecture](docs/images/vaidyavani-e2e-architecture.png)
+![VaidyaVani End-to-End Outpatient & Adherence Architecture](docs/images/vaidyavani-e2e-architecture.jpg)
 
 Every outpatient visit flows cleanly through an auditable state machine backed by idempotent notifications:
 
@@ -249,7 +249,7 @@ Latest verified test metrics:
 ## Documentation Index
 
 - **[Complete Application Feature Catalog](FEATURES.md)**
-- **[Architecture PNG Diagram](docs/images/vaidyavani-e2e-architecture.png)**
+- **[Architecture Tree Diagram](docs/images/vaidyavani-e2e-architecture.jpg)**
 - **[Architecture Notes](docs/architecture.md)**
 - **[Clinical Safety Case](docs/safety-case.md)**
 - **[Scale & Latency Report](docs/scale-report.md)**
