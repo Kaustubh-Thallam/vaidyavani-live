@@ -141,6 +141,10 @@ test.describe('V2.1 Automated OPD E2E, Showcase, Architecture, Mobile APK & Slow
     });
     await mobPage.goto(mobileFileUrl);
     await expect(mobPage.getByText('Server: http://localhost:4000')).toBeVisible();
+    const logoImg = mobPage.getByRole('img', { name: 'VaidyaVani App Logo' });
+    await expect(logoImg).toBeVisible();
+    const logoLoaded = await logoImg.evaluate((el: HTMLImageElement) => el.complete && el.naturalWidth > 0);
+    expect(logoLoaded).toBe(true);
     await mobPage.getByRole('button', { name: /Voice/i }).click();
     await expect(mobPage.getByText('Voice Calling OP Agent')).toBeVisible();
     await mobPage.getByRole('button', { name: /Staff/i }).click();
@@ -190,5 +194,32 @@ test.describe('V2.1 Automated OPD E2E, Showcase, Architecture, Mobile APK & Slow
 
     const axeSim = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
     expect(axeSim.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+  });
+
+  test('6. Restored LandingPage (/ & /welcome), /landing/*.webp assets, /dev/landing-kit & WCAG AA', async ({ page }) => {
+    const failedAssets: string[] = [];
+    page.on('response', (res) => {
+      if (res.url().includes('/landing/') && res.status() >= 400) {
+        failedAssets.push(`${res.status()} ${res.url()}`);
+      }
+    });
+
+    await page.goto('/');
+    await expect(page.getByText(/VaidyaVani/i).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Speak sample' })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Speak sample' }).click();
+    await page.getByRole('button', { name: /Inspect step 01:/i }).click();
+    await expect(page.getByText(/Booking call slot confirmed/i)).toBeVisible();
+    expect(failedAssets).toEqual([]);
+
+    const axeLanding = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa']).analyze();
+    expect(axeLanding.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([]);
+
+    await page.goto('/welcome');
+    await expect(page.getByRole('button', { name: 'Speak sample' })).toBeVisible();
+
+    await signInAs(page, 'Admin');
+    await page.goto('/dev/landing-kit');
+    await expect(page.getByText(/Adaptive Motion Governance/i)).toBeVisible({ timeout: 10000 });
   });
 });

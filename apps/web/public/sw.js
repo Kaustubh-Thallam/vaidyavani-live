@@ -65,8 +65,12 @@ self.addEventListener('fetch', (event) => {
   // Hashed static assets & icons: cache-first
   if (
     url.pathname.startsWith('/assets/') ||
+    url.pathname.startsWith('/landing/') ||
+    url.pathname.startsWith('/scenes/') ||
+    url.pathname.startsWith('/fonts/') ||
     url.pathname === '/manifest.webmanifest' ||
-    url.pathname === '/icon.svg'
+    url.pathname === '/icon.svg' ||
+    url.pathname === '/og-vaidyavani.png'
   ) {
     event.respondWith(
       caches.match(request).then(

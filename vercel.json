@@ -11,9 +11,15 @@
       ]
     },
     {
-      "source": "/((?!assets/|scenes/|fonts/|manifest\\.webmanifest|sw\\.js|icon\\.svg|favicon\\.ico|api/|mobile).*)",
+      "source": "/((?!assets/|scenes/|fonts/|landing/|manifest\\.webmanifest|sw\\.js|icon\\.svg|favicon\\.ico|og-vaidyavani\\.png|sitemap\\.xml|api/|mobile).*)",
       "headers": [
         { "key": "Cache-Control", "value": "no-cache, no-store, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/landing/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400" }
       ]
     },
     {
@@ -26,6 +32,6 @@
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://vaidyavani-live.onrender.com/api/:path*" },
     { "source": "/mobile", "destination": "https://vaidyavani-live.onrender.com/mobile" },
-    { "source": "/((?!assets/|scenes/|fonts/|manifest\\.webmanifest|sw\\.js|favicon\\.ico).*)", "destination": "/index.html" }
+    { "source": "/((?!assets/|scenes/|fonts/|landing/|manifest\\.webmanifest|sw\\.js|icon\\.svg|favicon\\.ico|og-vaidyavani\\.png|sitemap\\.xml).*)", "destination": "/index.html" }
   ]
 }

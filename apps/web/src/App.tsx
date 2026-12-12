@@ -35,6 +35,8 @@ const BookAppointmentPage = lazy(() => import('./pages/BookAppointmentPage'));
 const ShowcasePage = lazy(() => import('./pages/ShowcasePage'));
 const SimulationPage = lazy(() => import('./pages/SimulationPage'));
 const ArchitecturePage = lazy(() => import('./pages/ArchitecturePage'));
+const LandingPage = lazy(() => import('./pages/LandingPage').then((m) => ({ default: m.LandingPage })));
+const LandingKitPage = lazy(() => import('./pages/LandingKitPage').then((m) => ({ default: m.LandingKitPage })));
 const NotFoundPage = lazy(() => import('./pages/ErrorPages').then((m) => ({ default: m.NotFoundPage })));
 const ForbiddenPage = lazy(() => import('./pages/ErrorPages').then((m) => ({ default: m.ForbiddenPage })));
 
@@ -76,6 +78,7 @@ function App() {
       <Suspense fallback={<LoadingScreen />}>
       <Routes>
       {/* Public / Token-authenticated */}
+      <Route path="/welcome" element={<LandingPage />} />
       <Route path="/login" element={user ? <Navigate to="/" replace /> : <LoginPage />} />
       <Route path="/care-card" element={<CareCardPage />} />
       <Route path="/care-card/:token" element={<CareCardPage />} />
@@ -92,8 +95,15 @@ function App() {
       <Route path="/simulation" element={<SimulationPage />} />
       <Route path="/architecture" element={<ArchitecturePage />} />
 
-      {/* Protected desk routes */}
-      <Route path="/" element={<ProtectedRoute allowedDesks={['overview']}><OverviewPage /></ProtectedRoute>} />
+      {/* Protected desk routes (unauthenticated '/' shows public LandingPage) */}
+      <Route
+        path="/"
+        element={
+          user
+            ? <ProtectedRoute allowedDesks={['overview']}><OverviewPage /></ProtectedRoute>
+            : <LandingPage />
+        }
+      />
       <Route path="/reception" element={<ProtectedRoute allowedDesks={['reception']}><ReceptionPage /></ProtectedRoute>} />
       <Route path="/triage" element={<ProtectedRoute allowedDesks={['triage']}><TriagePage /></ProtectedRoute>} />
       <Route path="/attendant" element={<ProtectedRoute allowedDesks={['attendant']}><AttendantMarshalPage /></ProtectedRoute>} />
@@ -111,6 +121,7 @@ function App() {
       <Route path="/admin/settings" element={<ProtectedRoute allowedDesks={['admin']}><AdminSettingsPage /></ProtectedRoute>} />
       <Route path="/admin/onboarding" element={<ProtectedRoute allowedDesks={['admin']}><OnboardingPage /></ProtectedRoute>} />
       <Route path="/dev/motion" element={<ProtectedRoute allowedDesks={['admin']}><MotionGalleryPage /></ProtectedRoute>} />
+      <Route path="/dev/landing-kit" element={<ProtectedRoute allowedDesks={['admin']}><LandingKitPage /></ProtectedRoute>} />
       <Route path="/patients" element={<ProtectedRoute><PatientsPage /></ProtectedRoute>} />
       <Route path="/patients/:id" element={<ProtectedRoute><PatientsPage /></ProtectedRoute>} />
 

@@ -4,14 +4,32 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/landing/landing-journey-path-1024.webp" imagesrcset="/landing/landing-journey-path-640.webp 640w, /landing/landing-journey-path-1024.webp 1024w, /landing/landing-journey-path-1536.webp 1536w" imagesizes="(max-width: 1024px) 100vw, 58vw" />
     <meta name="theme-color" content="#0B4F44" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="description" content="VaidyaVani — Voice-first paperless hospital OPD workflow" />
-    <title>VaidyaVani</title>
+    <meta name="description" content="VaidyaVani — Speak Once. Care Safely. Voice-first, deterministic safety-guarded clinical & OPD operations platform for Indian outpatient clinics." />
+    <meta property="og:title" content="VaidyaVani — Speak Once. Care Safely." />
+    <meta property="og:description" content="Voice-first OPD intake across 6 clinic desks, Turn Tracker wait transparency, and Dawa Saathi physical-digital medication safety." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-vaidyavani.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="VaidyaVani — Speak Once. Care Safely." />
+    <meta name="twitter:description" content="Voice-first OPD software for Indian clinics: EN/HI/TE voice extraction, deterministic 422 safety rules, live queue & patient medicine safety." />
+    <meta name="twitter:image" content="/og-vaidyavani.png" />
+    <title>VaidyaVani — Speak Once. Care Safely.</title>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "VaidyaVani",
+        "applicationCategory": "HealthcareApplication",
+        "operatingSystem": "Web",
+        "description": "Voice-first outpatient clinic operating system with multilingual EN/HI/TE intake, deterministic safety rules, Turn Tracker, and Dawa Saathi dose guidance."
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-

@@ -158,6 +158,10 @@ export function LoginPage() {
         </div>
 
         <p className="mt-4 text-center text-xs text-ink/70 dark:text-dark-ink/70 space-x-2">
+          <Link to="/welcome" className="hover:text-primary dark:hover:text-dark-primary underline-offset-2 hover:underline">
+            Welcome Overview
+          </Link>
+          <span>·</span>
           <Link to="/book" className="hover:text-primary dark:hover:text-dark-primary underline-offset-2 hover:underline">
             QR &amp; Voice Booking
           </Link>
