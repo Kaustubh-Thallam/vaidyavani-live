@@ -1,9 +1,22 @@
 # VaidyaVani
 
 **Speak Once. Care Safely.**  
-*Voice-first, deterministic safety-guarded clinical & OPD operations platform for Indian outpatient clinics.*
+*Voice-first, deterministic safety-guarded outpatient department (OPD) operations & medication adherence platform for Indian clinics.*
 
-Scaler × Wispr Flow ("Build for Bharat") | Healthcare Track · Team: **The Illusioners**
+---
+
+## Live Deployments
+
+| Surface | URL |
+|---|---|
+| **Frontend Web App (Vercel)** | https://vaidyavani-live.vercel.app |
+| **Backend API & Socket Server (Render)** | https://vaidyavani-live.onrender.com |
+| **Public QR & Voice Booking** | https://vaidyavani-live.vercel.app/book |
+| **End-to-End Live Simulator** | https://vaidyavani-live.vercel.app/simulation |
+| **Visual Showcase (Read-Only)** | https://vaidyavani-live.vercel.app/showcase |
+| **Judge E2E Architecture View** | https://vaidyavani-live.vercel.app/architecture |
+| **Single-File Android APK Mobile HTML** | https://vaidyavani-live.onrender.com/mobile |
+| **OpenAPI 3.0 Spec & Docs** | https://vaidyavani-live.onrender.com/api/docs |
 
 ---
 
@@ -11,204 +24,107 @@ Scaler × Wispr Flow ("Build for Bharat") | Healthcare Track · Team: **The Illu
 
 - [Overview](#overview)
 - [The Problem](#the-problem)
-- [Our Solution](#our-solution)
-- [System Pipeline](#system-pipeline)
-- [Pipeline Stages](#pipeline-stages)
-- [Safety Outcomes and Priorities](#safety-outcomes-and-priorities)
-- [Key V2 Capabilities](#key-v2-capabilities)
-- [Dashboard & Public Portals](#dashboard--public-portals)
-- [External Adapters and Data Sources](#external-adapters-and-data-sources)
-- [Technology Stack](#technology-stack)
+- [Proposed Solution](#proposed-solution)
+- [End-to-End Architecture](#end-to-end-architecture)
+- [Core Features](#core-features)
+- [Tools & Technologies Used](#tools--technologies-used)
 - [Repository Structure](#repository-structure)
-- [Running with Docker](#running-with-docker)
-- [Running Locally (Development Mode)](#running-locally-development-mode)
-- [Running an OPD Walkthrough](#running-an-opd-walkthrough)
-- [Testing & Verification Commands](#testing--verification-commands)
+- [Quick Start (Docker & Local Development)](#quick-start-docker--local-development)
+- [Testing & Verification](#testing--verification)
 - [What Is Real, What Is Simulated & Known Limits](#what-is-real-what-is-simulated--known-limits)
-- [Roadmap](#roadmap)
-- [Disclaimers](#disclaimers)
 - [Documentation Index](#documentation-index)
-- [Team](#team)
 
 ---
 
 ## Overview
 
-**VaidyaVani** (Sanskrit: *"Doctor's Voice"*) is a full-stack paperless outpatient department (OPD) operating system built for high-volume Indian clinics and multi-branch polyclinics. Spoken clinical notes in **English, Hindi (हिन्दी), Telugu (తెలుగు), or Hinglish/Tenglish** are parsed into structured Zod-validated fields with per-field confidence meters, while all clinical safety decisions, queue ordering, ETA bounds, pharmacy FEFO deductions, and billing tariffs run through **deterministic TypeScript engines** verified before execution.
+**VaidyaVani** (Sanskrit: *"Doctor's Voice"*) is a full-stack paperless outpatient department (OPD) platform engineered for high-volume Indian clinics and multi-branch polyclinics.
 
-Voice and AI never make autonomous clinical decisions. Unsafe prescriptions trigger a hard **`422 SAFETY_BLOCK`** until resolved or overridden with an audited justification. Beyond the 6-desk workflow (`Reception -> Triage -> Doctor -> Lab -> Pharmacy -> Billing`), VaidyaVani includes a zero-PII live **Turn Tracker** (`/t/:code`) with P50/P80 time windows and step-out recovery, **Dawa Saathi** Risk-Stratified Medication Kit workflows (`Kit A / B / C`) with pictorial slot-bag dispensing, Counter Teach-Back, a PIN-protected **Medicine & Care Hub** (`/m/:code`), an **Attendant Marshal Board**, multi-branch clinic onboarding (`< 30 min`), and a public **Known Limits** transparency portal (`/known-limits`).
+Instead of manually typing repetitive forms across six hospital counters or leaving families uncertain outside consultation cabins, VaidyaVani accepts natural clinical speech in **English, Hindi (हिन्दी), Telugu (తెలుగు), Hinglish, and Tenglish**, extracts validated structured fields with confidence scoring, enforces **pure deterministic TypeScript safety rules**, tracks waiting queue ETAs transparently, sends timestamped WhatsApp journey updates & pictorial medicine cards, and arms pharmacists with colour-coded slot bags so elderly and low-literacy patients do not mix up medications.
 
 ---
 
 ## The Problem
 
-Busy Indian clinics and nursing homes struggle to reconcile speed, safety, adherence, and waiting-hall chaos:
+Busy Indian clinics and nursing homes face five tightly coupled failures across every outpatient visit:
 
-| Challenge | Why it is difficult |
-| --- | --- |
-| **Form fatigue** | Staff spend minutes clicking across disconnected counters for every walk-in visit while patients wait in crowded corridors. |
-| **Language & literacy barriers** | Patients and staff speak English, Hindi, Telugu, Hinglish, and Tenglish, whereas discharge slips are English-only and unreadable for low-literacy or elderly patients. |
-| **Medication & dose risk** | Allergies, drug-drug interactions, pediatric `mg/kg` bounds, look-alike tablets, and expired stock are easily missed under queue pressure. |
-| **Queue anxiety & walkouts** | Waiting rooms lack reliable ETAs, causing crowd buildup around doctor cabins or patients losing their slot when stepping out briefly. |
-| **Privacy & fragmented records** | Paper registers duplicate charts, noisy speaker callouts expose sensitive health info, and single-sheet bills skip follow-up waivers. |
-
----
-
-## Our Solution
-
-1. **Speak once per desk:** Press **`W`** (to arm **Wispr Flow** via `Caps Lock`) or tap the mic (`Space`) to populate intake, vitals, consultations, lab values, or pharmacy confirmations with per-field confidence bars (`ConfidenceMeter` + `LowConfidenceGate`).
-2. **Deterministic safety engine:** Checks direct/class allergies, adult daily caps, pediatric age & `mg/kg` bounds, drug interactions, formulary verification (`verified` / `demo_unverified` / `deprecated`), and vital plausibility in pure shared TypeScript rules.
-3. **Calm, transparent Turn Tracker (`/t/:code`):** Uses weighted priority (`P1`–`P4`), waiting-time aging (`+2 pts/min`), care-need boosts, and a starvation lock (`<= 3` bumps) to compute rolling P50/P80 arrival windows, step-out deferrals, inbound `"1"` / `"STOP"` SMS commands, and missed-call IVR scripts.
-4. **Dawa Saathi Adherence Loop (`/m/:code` + `/pharmacy`):** Classifies each prescription into `Kit A` (Standard), `Kit B` (Slot Bags + WhatsApp), or `Kit C` (Mandatory Counter Teach-Back + IVR Voice + Caregiver escalation), tracks FEFO tablet shape/colour batches, prints visual slot bags, and locks Patient Medicine Hubs behind a 4-digit PIN (5-attempt lockout).
-5. **Hospital Controls & Governance:** Includes toggleable per-clinic feature flags (`turnTracker`, `kitWorkflow`, `ivrReminders`, `lobby3d`), Clinic-Edge LAN buffering, CSV formulary import, multi-branch filtering (`branchCode`), SHA-256 hash-chained `AuditLog`, FHIR R4 Bundles, DPDP export/erasure, and honest **Impact Economics / Measured ROI** dashboards (`/insights`, `/pilot-report`).
+| Problem Area | Real-World Impact |
+|---|---|
+| **Pre-visit & Desk Bottlenecks** | Walk-in patients stand in long registration queues while receptionists, triage nurses, doctors, lab staff, pharmacists, and billing clerks manually re-type overlapping demographics and orders across disconnected forms. |
+| **Queue Opacity & Walkouts** | Lobby tokens show no trustworthy wait windows; patients afraid of missing their turn crowd outside cabin doors, miss emergency pre-emptions, or lose their spot if they step out briefly. |
+| **Clinical & Pediatric Safety Risks** | Penicillin/drug-class allergies, adult daily caps, weight-based pediatric dosing (`mg/kg`), drug-drug interactions, expired lots, and unverified formulary shortcuts slip through under heavy OPD volume. |
+| **Illiteracy, Aging & Wrong Medicine Envelopes** | Traditional pharmacies hand over strips inside paper envelopes marked only with English checkboxes. Elderly or non-literate patients confuse morning/night doses, drop strips into the wrong envelope, or lose instructions completely. |
+| **Language & Infrastructure Fragmentation** | Staff and patients communicate in English, Hindi, Telugu, and regional code-mixed speech, often in Tier-2/3 clinics with unstable internet, shared family mobile phones, or low-end Android devices. |
 
 ---
 
-## System Pipeline
+## Proposed Solution
+
+VaidyaVani connects **pre-arrival automated booking**, **voice-first clinical desks**, **deterministic safety guards**, and **closed-loop WhatsApp & visual pharmacy adherence**:
+
+1. **Automated Pre-Arrival Booking (`/book`, `/mobile`, PSTN Voice):** Patients pre-register via Entrance QR or speak to a multilingual EN/HI/TE Voice Calling Agent (in-browser/WebView or Twilio Free India Phone Callback). A deterministic **Specialist Recommender** matches symptoms and pediatric age to the lowest-wait `AVAILABLE` doctor and issues a 4-digit OTP + QR/Code128B pass sent over WhatsApp.
+2. **1-Scan Express Reception (`/reception`) & Speak-Once Voice Intake:** Staff scan the booking QR/barcode (`Approve / Modify / Reject` with `409 ALREADY_PROCESSED` double-scan lock) or dictate once via **Wispr Flow (`W` + `Caps Lock`)**, Web Speech API, or Server STT with PII redaction (`[PHONE]`, `[ABHA]`, `[PATIENT]`) and confidence gating.
+3. **Fair Priority Queue & Zero-PII Turn Tracker (`/triage`, `/attendant`, `/display`, `/t/:code`):** Weighted `P1–P5` scoring combines wait aging (`+2 pts/min`), vulnerable boosts, and `<= 3` bump-protection to publish honest `P50–P80` arrival windows on non-PII Lobby TVs and patient phones (`/t/:code` with self-service Step-Out / Rejoin).
+4. **Doctor AI Advisor, Cabin Controls & `422 SAFETY_BLOCK` (`/doctor`, `/lab`):** Doctors control `Available / Break / Stop Consult` states in real time, broadcast updates to nurses and patients' WhatsApp queues, optionally stream diagnostic/Rx suggestions from local Ollama or built-in deterministic rules, and rely on a hard `422 SAFETY_BLOCK` check before any prescription can be approved.
+5. **Dawa Saathi Visual Pharmacy & WhatsApp Medicine Cards (`/pharmacy`, `/m/:code`):** Computes `Kit A / B / C` risk tiers, tracks batch tablet appearance (`shape` + `colour`) and FEFO expiry, enforces a **1-tap Strip-to-Bag Mismatch Guard** with audio/visual alerts, mandates Counter Teach-Back for `Kit C`, prints offline EN/HI/TE 80mm thermal slot-bag labels, dispatches **Pictorial PNG Medicine Cards** on WhatsApp, and unlocks PIN-gated audio + **Pill Finder** guides on `/m/:code`.
+
+---
+
+## End-to-End Architecture
+
+![VaidyaVani End-to-End Outpatient & Adherence Architecture](docs/images/vaidyavani-e2e-architecture.png)
+
+Every outpatient visit flows cleanly through an auditable state machine backed by idempotent notifications:
 
 ```text
-VOICE / TEXT INPUT (Wispr Flow [W + Caps Lock] | Browser STT | Server STT)
-        |
-        v
-PRIVACY & PARSE    redactPII ([PHONE], [ABHA], [PATIENT]) -> Indic/EN Rule Engine (or LLM + Zod fallback)
-        |
-        v
-D1 RECEPTION       Returning UHID lookup + Granular DPDP Consent -> REGISTERED (8-char Crockford Turn Code)
-        |
-        +--> Public Zero-PII Turn Tracker (/t/:code) + Step-Out / Rejoin + P50/P80 ETA Snapshots
-        v
-D2 TRIAGE          Vitals capture -> Auto P1..P4 priority + Fairness Score Queue -> TRIAGED
-        |            (Attendant Marshal /attendant + Waiting Room TV /display)
-        v
-D3 DOCTOR          Queue claim + Prior History + Templates -> Deterministic Safety Rules
-        |
-        +-- BLOCK (Allergy / Pediatric mg/kg / Max Dose / Deprecated) --> Hold until fixed or Audited Override
-        +-- Lab orders present ------------------------------------------> LAB_PENDING -> D4 LAB -> DOCTOR_REVIEW
-        +-- Ready for dispensing ----------------------------------------> PHARMACY
-                                                                              |
-                                                                              v
-D5 PHARMACY        FEFO lot/appearance + Risk Kit A/B/C + Slot-Bag Print + Kit C Teach-Back -> BILLING
-                                                                              |
-                                                                              v
-D6 BILLING         Authoritative tariffs + follow-up waiver + UPI QR / Cash -> COMPLETED
-        |
-        +--> PIN-Protected Medicine & Care Hub (/m/:code) + Care Card JWT (/care-card)
-        +--> Dose Reminder & Caregiver Escalation Loop + Outbox Simulator (/admin/outbox)
-        +--> A4 Rx / Thermal Slips / FHIR R4 Bundle / SHA-256 AuditLog
+PRE-ARRIVAL (/book, /mobile, Voice Call)  --> PENDING_CHECKIN --(OTP)--> BOOKED
+     | (1-Scan USB / Camera / Walk-in)
+     v
+D1 RECEPTION (/reception)                 --> REGISTERED (+ 8-char /t/:code)
+     v
+D2 TRIAGE (/triage)                       --> TRIAGED    (P1-P5 Fairness Score & ETA)
+     v
+D3 DOCTOR (/doctor)                       --> WITH_DOCTOR (AI Suggest + 422 Safety Check)
+     |-- (Labs Ordered) --------------------> LAB_PENDING -> D4 LAB -> DOCTOR_REVIEW
+     v (Direct Rx or Post-Lab Approval)
+D5 PHARMACY (/pharmacy)                   --> PHARMACY   (FEFO + Strip Guard + Kit A/B/C + PNG Card)
+     v
+D6 BILLING (/billing)                     --> BILLING    (Tariff + Follow-up Waiver + UPI QR) -> COMPLETED
 ```
 
----
-
-## Pipeline Stages
-
-### Stage 1 — Reception (`/reception`) & Turn Tracker (`/t/:code`)
-- 3-mode `VoiceConsole` extracts name, age, sex, phone, allergies, preferred language, caregiver contacts, accessibility flags, and chief complaint in EN/HI/TE (with PII redaction and offline IndexedDB queuing when connectivity drops).
-- Issues persistent UHIDs (`VV-XXXXXX`), 8-char Crockford Base32 Turn Tracker codes, 80mm thermal slips, optional lazy-loaded 2.5D/3D Lobby scene (`lobby3d` feature flag), and zero-PII queue tracking at `/t/:code`.
-
-### Stage 2 — Triage (`/triage`) & Attendant Marshal (`/attendant`)
-- Nurse captures vitals (`systolic`, `diastolic`, `pulse`, `weightKg`, `temperatureF`, `spo2`), automatically computing `CRITICAL (P1)` / `URGENT (P2)` / `P3` / `ROUTINE (P4)` priority and flagging implausible dictation typos.
-- Clinic attendants manage lost/confused walk-ins on `/attendant`: manual check-in, cabin reassignment, absent/recall/requeue actions, and live doctor running-late shifts.
-
-### Stage 3 — Doctor Workspace (`/doctor`) & Lab Desk (`/lab`)
-- Doctors inspect vitals, lab alerts, longitudinal prior visits (`Repeat Rx`), and Order Templates; `runPrescriptionSafetyChecks` enforces direct/class allergies, adult caps, pediatric `minAgeYears` and `maxSingleMgPerKg`, interactions, and formulary status (`verified` / `demo_unverified` / `deprecated`).
-- Lab technicians enter ordered results matched against built-in LOINC reference ranges (`CRITICAL`, `HIGH`, `LOW`, `NORMAL`), triggering high-visibility critical value banners for the reviewing doctor.
-
-### Stage 4 — Pharmacy & Dawa Saathi (`/pharmacy`) & Medicine Hub (`/m/:code`)
-- Computes pack quantities across `OD`/`BD`/`TDS`/`QID`/`HS`/`SOS`, tracks earliest non-expired batches (**FEFO**) with physical tablet shape & colour tags, and assigns **`Kit A`**, **`Kit B`**, or **`Kit C`** risk tiers.
-- Enforces **mandatory Counter Teach-Back** on `Kit C` (unless audited skip or `kitWorkflow: false`), gates Kit printing on pharmacist formulary verification (`verified` or admin override), and unlocks `/m/:code` via a 4-digit patient PIN (`5`-attempt lockout, Pill Finder visual ID, EN/HI/TE audio schedules, and caregiver escalation).
-
-### Stage 5 — Billing (`/billing`) & Patient Care Card (`/care-card`)
-- Server-authoritative preview (`/api/v1/clinical/bills/preview/:visitId`) applies hospital tariffs and automatic follow-up consultation waivers, settling via Cash, Card, or UPI QR / signed PSP webhook.
-- Expiring JWT Care Card (`/care-card/:token`) delivers EN/HI/TE dosage slots, `.ics` follow-up calendar download, and teach-back confirmation.
-
-### Stage 6 — Administration, Onboarding & Transparency
-- **Clinic Onboarding Wizard (`/admin/onboarding`):** 6-step setup (branches, EN/HI/TE + module feature toggles, clinicians & cabins, tariff rules, CSV formulary import, Lobby TV check) targeting `< 30 min` setup.
-- **Outbox & Chaos Simulator (`/admin/outbox`):** Inspect SMS/WhatsApp/IVR delivery queue, trigger dry runs, test inbound SMS (`1`, `STOP`, `TRACK <code>`) and IVR missed-call lookups, and trigger controlled **Chaos Day** P1 burst simulations.
-- **Insights & Pilot Report (`/insights`, `/pilot-report`):** Stage turnarounds, ETA P80 accuracy (`sampleCount >= 30` guard), Teach-Back & reminder adherence (`>= 10` sample guard), no-show recovery & modelled unit-economics costs, and clinic paper-vs-measured ROI calculator.
+Every transition updates MongoDB (replica-set transaction or optimistic `version` lock), broadcasts sanitized room events over Socket.IO (`/display`, `/t/:code`), appends to the **SHA-256 hash-chained `AuditLog`**, and enqueues timestamped updates into `NotificationOutbox`.
 
 ---
 
-## Safety Outcomes and Priorities
+## Core Features
 
-| Signal / Code | Category | Behavior |
-| --- | --- | --- |
-| **`BLOCK` (`HTTP 422 SAFETY_BLOCK`)** | Safety Engine | Prescription violates allergy direct/class match, adult single-dose limit, pediatric `minAgeYears`, pediatric `maxSingleMgPerKg`, deprecated formulary, or zero stock. Blocked unless doctor/admin logs a typed override reason (`>= 5` chars). |
-| **`422 TEACH_BACK_REQUIRED`** | Pharmacy Gate | `Kit C` high-risk prescriptions require recorded counter teach-back or an audited skip reason (`>= 5` chars) before dispensing when `kitWorkflow` is enabled. |
-| **`422 UNVERIFIED_FORMULARY`** | Kit Print Gate | Patient slot-bag printing requires `verified` formulary status across all prescribed items (or an audited Admin override). |
-| **`403 FEATURE_DISABLED`** | Feature Flag Guard | Enforces per-hospital toggles (`turnTracker`, `kitWorkflow`, `ivrReminders`, `lobby3d`) across public tracker routes, pharmacy kit endpoints, IVR webhooks, and background dose schedulers. |
-| **`409 VERSION_CONFLICT`** | Concurrency Guard | Rejects stale optimistic lock `version` writes and launches `ConflictModal` for safe state reload. |
+See **[FEATURES.md](FEATURES.md)** for the complete, detailed feature-by-feature specification covering every screen, clinical engine, and endpoint. Highlights include:
 
----
-
-## Key V2 Capabilities
-
-- **Zero-key out of the box:** Boots with deterministic EN/HI/TE rules, browser Web Speech + Wispr Flow dictation, simulated SMS/WhatsApp/IVR/ABHA/UPI adapters, and auto-seeded synthetic clinic data.
-- **Zero-PII public surfaces + AES-256-GCM PII encryption:** Encrypts patient phones, ABHA IDs, and caregiver contacts at rest using AES-256-GCM with HMAC-SHA256 blind indexes for lookup while keeping `/t/:code`, `/m/:code` pre-PIN teaser, and `/display` strictly non-PII.
-- **Bundled Indic fonts & offline resilience:** `@fontsource/noto-sans-devanagari` and `@fontsource/noto-sans-telugu` serve locally from `'self'`, paired with IndexedDB draft persistence and `vaidyavani-shell-v2` static-only PWA caching (`never` caches `/api/` clinical data).
-- **Tamper-evident audit chain:** Append-only Mongoose hooks paired with per-hospital SHA-256 `seq` / `prevHash` / `entryHash` verification (`GET /api/v1/admin/audit/verify`).
-- **Accessibility by default:** Verified **`100 / 100`** Lighthouse Accessibility and `0` critical/serious `@axe-core/playwright` WCAG 2.2 AA violations across Light & Dark themes.
+- **QR Express Booking & EN/HI/TE Voice Calling Agent** (Browser mic, APK keyboard fallback, Twilio Free Callback, QR + Code128B barcode pass).
+- **Doctor Selection & Automated Specialist Routing** (Age + complaint specialist match, explicit doctor picker, `409 DOCTOR_STOPPED` protection).
+- **Doctor Cabin Controls & Triage Broadcasts** (`Available / Break / Stop`, blocking `Call Next` with `409`, 1-tap Triage + Patient WhatsApp broadcasts, batch queue reassignment, 25m idle watchdog).
+- **Deterministic Clinical Safety & LOINC Lab Flags** (Allergies, adult/pediatric `mg/kg` bounds, drug interactions, deprecated formulary blocks, audited overrides, critical lab alerts).
+- **Local Ollama Clinical Advisor + Rule Fallback** (SSE streaming diagnoses, lab orders & in-stock safe Rx suggestions with 4.5s timeout fallback).
+- **Dawa Saathi Pharmacy & Elderly/Low-Literacy Assistance** (Batch shape/colour tracking, FEFO, 1-tap Strip-to-Bag mismatch guard, `Kit A/B/C`, mandatory Counter Teach-Back, bundled Noto HI/TE 80mm stickers, Scoped Pill Finder).
+- **End-to-End WhatsApp Threads & PIN-Locked Medicine Hub** (`/m/:code` with 4-digit PIN, PNG/SVG pictorial Medicine Cards, EN/HI/TE audio guides, IST quiet-hour reminders, caregiver escalation).
+- **Controllable Live E2E Simulator (`/simulation`) & Read-Only Showcase (`/showcase`)** (Play/Pause/Step/Prev/Repeat/Loop, `0.5x–4x` pace slider, automatic DB reset on clean).
+- **Multi-Tenant Security & Interoperability** (`AES-256-GCM` PII + `HMAC-SHA256` blind indexes, SHA-256 AuditLog chain verification, FHIR R4 export, DPDP export/erasure, Clinic-Edge LAN buffering).
 
 ---
 
-## Dashboard & Public Portals
+## Tools & Technologies Used
 
-Code-split React 18, TypeScript, Tailwind CSS, Three.js (`LobbyScene` lazy-loaded), Matter.js (`PillJarPhysics` lazy-loaded) application (`apps/web` — 24 page modules):
-
-| Page | Route | Purpose |
-| --- | --- | --- |
-| **Login** | `/login` | Staff login, 1-click role demo auto-fill (`Demo@1234`), Wispr Flow guide, links to `/display` & `/known-limits` |
-| **Overview Pipeline** | `/` | Real-time 8-column OPD Kanban board, KPI cards, branch filter, Guided Demo Runner, demo timestamp refresh |
-| **Reception** | `/reception` | Multilingual intake, Returning UHID lookup, DPDP consent, lazy `LobbyScene` queue banner, token card & print |
-| **Triage** | `/triage` | Voice/form vitals capture, automatic `P1`–`P4` urgency classification, offline queue buffering |
-| **Attendant Marshal** | `/attendant` | Floor coordinator queue for walk-in recovery, cabin reassignment, recall, and doctor delay announcements |
-| **Doctor Workspace** | `/doctor` | `Waiting` / `My Patients` / `All` queue filters, prior-visit history, Order Templates, Safety Overrides, A4 Rx print |
-| **Lab Desk** | `/lab` | Pending test orders, LOINC reference checks, critical result alerts to doctors |
-| **Pharmacy Desk** | `/pharmacy` | FEFO batch/expiry & appearance inspection, `Kit A/B/C` pack plan, slot-bag print, `Kit C` teach-back |
-| **Billing Desk** | `/billing` | Server tariff preview, follow-up waivers, UPI QR & simulated PSP webhooks, 80mm thermal receipts |
-| **Patient Records** | `/patients`, `/patients/:id` | Longitudinal timeline, ABHA linking, FHIR R4 Bundle download, DPDP export & anonymization |
-| **Turn Tracker (Public)** | `/t`, `/t/:code` | Zero-PII 8-char queue tracker with P50/P80 window, "Why am I in this order?", and Step-Out / "I'm here" |
-| **Medicine Hub (Public)** | `/m`, `/m/:code` | Pre-PIN teaser + 4-digit PIN personal pill schedule, Pill Finder, red-flag warnings, and dose acknowledgement |
-| **Patient Care Card** | `/care-card`, `/care-card/:token` | Expiring JWT bilingual discharge view with `.ics` export and Teach-Back check |
-| **Waiting Display** | `/display` | Non-PII lobby TV board with tokens, initials, cabin/counter status, EN/HI/TE speech callouts |
-| **Known Limits** | `/known-limits` | Public transparency disclosure + live `/api/v1/health` posture badge |
-| **QR & Voice Booking (Public)** | `/book`, `/book/:hospitalId`, `/book/status/:code` | Pre-arrival QR self-registration, EN/HI/TE Voice Calling Agent, OTP verification, Specialist Recommender, QR + Code128B Barcode Pass & WhatsApp updates |
-| **Judge E2E Architecture** | `/architecture` | Interactive 6-stage OPD workflow diagram & complete categorized application feature list |
-| **Component Showcase (Read-Only)** | `/showcase` | Non-mutating, component-weighted paced demo of every core screen |
-| **Mobile APK HTML (Single File)** | `apps/mobile/vaidyavani-mobile.html` | Self-contained offline/WebView HTML for Android APK wrapper (defaults to `http://localhost:4000`, uses Bearer JWT) |
-| **Operational Insights** | `/insights` | Stage timings, ETA P80 accuracy, Dawa Saathi funnel, Impact Economics, observability & security alerts, CSV export |
-| **Pilot Report** | `/pilot-report` | Paper clinic baseline vs measured workflow timings & clinic ROI calculator |
-| **Onboarding Wizard** | `/admin/onboarding` | `< 30m` clinic onboarding: branches, languages/features, clinicians, tariffs, CSV formulary import, TV verification |
-| **Outbox & Simulator** | `/admin/outbox` | Outbox log, dry-run sender, inbound SMS (`1`/`STOP`/`TRACK`) & IVR missed-call tester, Chaos Day burst |
-| **Users, Settings & Audit** | `/admin/users`, `/admin/settings`, `/admin/audit` | RBAC accounts, tariffs/branches/feature flags, formulary governance, follow-up trigger, SHA-256 chain verification |
-| **Motion Gallery** | `/motion` | Showcase of animated 2.5D/3D Lobby orbs, Pill Jar physics (`matter-js`), and Book Flip transitions |
-
----
-
-## External Adapters and Data Sources
-
-Every integration sits behind a typed interface (`apps/api/src/services/adapters.ts`) with safe simulated defaults:
-
-| Capability | Provider / Protocol | Default Mode | Configured Live / Production Modes |
-| --- | --- | --- | --- |
-| **Dictation & STT** | Wispr Flow Desktop, Web Speech API (`en-IN` / `hi-IN` / `te-IN`), `MediaRecorder` | Zero-key (`wispr` + `browser`) | `SPEECH_PROVIDER=server` (OpenAI Whisper / Gemini / custom HTTP endpoint) |
-| **Structured Extraction** | Deterministic EN/HI/TE rule parser or external LLM | Zero-key (`rule`, offline) | `EXTRACTION_PROVIDER=llm` (`LLM_PROVIDER=gemini\|openai`, redacted via `pii-redactor.ts`) |
-| **Patient Messaging** | Turn Tracker, Medicine & Care Card PNGs, WhatsApp Cloud / Twilio dispatch & inbound reply webhooks | `MESSAGING_PROVIDER=simulated` | `meta_whatsapp`, `twilio`, `webhook` + PNG media rendering + `/api/v1/webhooks/meta-whatsapp` & `/api/v1/webhooks/twilio/whatsapp` |
-| **Voice Telephony (IVR)** | Real inbound/outbound PSTN phone calls with speech/DTMF OP booking & missed-call status | In-browser / API Voice Desk (`simulated`) | Twilio Programmable Voice TwiML (`POST /api/v1/webhooks/twilio/voice`, `/gather`, `/status`) — see [Deployment Guide](docs/deployment.md#option-e-real-phone-calling-twilio-voice--live-whatsapp-cloud-setup) |
-| **Health ID (ABHA)** | Ayushman Bharat Health Account linking | `ABHA_PROVIDER=simulated` | `abdm` (`ABDM_BASE_URL`, `ABDM_CLIENT_ID`, `ABDM_CLIENT_SECRET`) |
-| **Payments (UPI QR)** | Itemized UPI payment intent & PSP settlement webhook | `PAYMENT_PROVIDER=simulated` | `razorpay`, `webhook` (`PAYMENT_MERCHANT_VPA`, `/api/v1/webhooks/payments`) |
-
----
-
-## Technology Stack
-
-| Layer | Technology |
-| --- | --- |
-| **Frontend** | React 18, TypeScript, Vite 6, Tailwind CSS 3, Framer Motion 12, Three.js (`LobbyScene`), Matter.js (`PillJarPhysics`), React Router 7, TanStack Query 5, Zustand 5, Socket.IO Client 4, `@fontsource` Indic WOFF2 fonts |
-| **Backend** | Node.js 20+, Express 4, TypeScript, Mongoose 8, Socket.IO 4 (optional `@socket.io/redis-adapter`), Pino structured logger, Zod, `jsonwebtoken`, `bcrypt`, `helmet`, `express-rate-limit` |
-| **Database & Cache** | MongoDB 7 (single-node optimistic concurrency OR replica-set ACID transactions auto-detected), optional Redis 7 |
-| **Shared Contracts** | `@vaidyavani/shared` (Zod schemas, FSM transitions, Queue Priority & ETA engines, Dawa Saathi dose scheduler & risk scorer, Discrete-Event Simulation CLI, LOINC map) |
-| **Testing & Audits** | Vitest 3 (`10` shared + `176` API tests across 14 files), Supertest, Playwright (`15` E2E + `@axe-core/playwright` specs), Lighthouse CLI, synthetic burst load runner (`load:burst`) |
-| **Infrastructure** | Docker, Docker Compose, multi-stage Alpine single-origin build (`apps/api/Dockerfile`), PWA Web Manifest + Service Worker (`vaidyavani-shell-v2`) |
+| Category | Tools, Libraries & Services |
+|---|---|
+| **Frontend & UI** | React 18, TypeScript, Vite 6, Tailwind CSS 3, React Router 7, TanStack Query 5, Zustand 5, Framer Motion 12, Lucide Icons, `@fontsource` Noto Sans Devanagari & Telugu WOFF2 fonts |
+| **3D, Physics & Graphics** | Three.js (`LobbyScene` with 2.5D fallback), Matter.js (`PillJarPhysics` 404 canvas), custom SVG/Code128B barcode & QR generators, WebGL Silk/Pour/BookFlip/GlassShatter motion kit |
+| **Backend & Real-Time** | Node.js 20+, Express 4, TypeScript, Socket.IO 4 (with optional `@socket.io/redis-adapter`), Pino structured telemetry logger, `cookie-parser`, `compression`/zlib |
+| **Database & Cache** | MongoDB 7 (Mongoose 8 with auto replica-set transactions / optimistic locking fallback), Redis 7 (optional cache & adapter) |
+| **AI, Voice & Speech** | Wispr Flow desktop dictation (`W` / `Caps Lock`), Browser Web Speech API (`SpeechRecognition` & `SpeechSynthesis`), `MediaRecorder`, PII Redactor, Local Ollama HTTP client (`/api/tags`, `/api/chat` SSE), Gemini / OpenAI compatible HTTP extraction & STT adapters |
+| **Telephony & Messaging** | Twilio Programmable Voice (TwiML webhooks & PSTN callbacks), Twilio Messaging, Meta WhatsApp Cloud API v21.0, `@resvg/resvg-js` raster PNG generator for WhatsApp visual cards, idempotent `NotificationOutbox` worker |
+| **Security & Validation** | Zod shared schemas (`@vaidyavani/shared`), `jsonwebtoken` (httpOnly cookies + Bearer APK auth), `bcrypt`, `helmet`, `express-rate-limit`, double-submit CSRF tokens, Node `crypto` (`AES-256-GCM`, `HMAC-SHA256`, SHA-256 hash chain) |
+| **Testing & Quality** | Vitest 3, Supertest, Playwright + `@axe-core/playwright` (WCAG 2.2 AA Light/Dark), ESLint 8, Prettier 3, custom discrete-event Monte-Carlo queue simulator (`sim:queue`) & burst load script (`load:burst`) |
+| **DevOps, Hosting & Mobile** | pnpm Workspaces monorepo, Docker & Multi-Stage Alpine `Dockerfile`, Docker Compose (`mongo`, `app`, `docker-compose.scale.yml`), Vercel (Frontend SPA + static `.webp` edge cache), Render (Backend Node API + MongoDB Atlas), Service Worker PWA (`vaidyavani-shell-v2`), Standalone Mobile HTML (`/mobile`) |
 
 ---
 
@@ -218,188 +134,134 @@ Every integration sits behind a typed interface (`apps/api/src/services/adapters
 vaidyavaniR/
   apps/
     api/
-      Dockerfile                  # Multi-stage single-origin build (Node 22 Alpine)
-      scripts/load-burst.ts       # 900-call burst throughput & latency benchmark
+      Dockerfile                  # Multi-stage single-origin production image (Node 22 Alpine)
+      scripts/load-burst.ts       # Concurrent API burst benchmark
       src/
-        ai/                       # PII redactor, EN/HI/TE rule extraction, LLM fallback, server STT
-        config/                   # Env Zod validation, MongoDB connection, Pino logger, OpenAPI spec
-        controllers/              # Auth, Patient, Visit, Clinical, Voice, Interop, MedicineHub, Tracker, Admin, Webhooks
-        middleware/               # JWT cookies, RBAC authorize, CSRF double-submit, error handler, hospital scope
-        models/                   # 17 Mongoose schemas (Hospital, User, Patient, Visit, EtaSnapshot, NotificationOutbox, DoseReminder, AuditLog, etc.)
-        routes/                   # /api/v1 Express routers + OpenAPI docs
-        rules/                    # Deterministic clinical safety checks (Allergy, Pediatric mg/kg, Interaction, Vitals, Lab, FEFO)
-        seed/                     # Demo hospital, 10 accounts (8 roles), 42 formulary drugs, 26 visits across MAIN & EAST branches
-        services/                 # Visit FSM + undo, ETA engine tracker, Notification orchestrator, Dose scheduler, Audit hash-chain, Insights
-        sockets/                  # Socket.IO server with cookie + displayToken + tracker visit room isolation
-        utils/                    # Optional TX helper, branch filter, hospital feature flag resolver
-        worker.ts                 # Outbox dispatcher, no-show/idle watchdogs, follow-up & dose reminder workers
-      tests/                      # 14 Vitest + Supertest integration & rule test suites (176 tests)
+        ai/                       # PII redactor, EN/HI/TE extraction, Ollama/LLM client, server STT
+        config/                   # Zod env validation, MongoDB, Pino logger, OpenAPI spec
+        controllers/              # Auth, Booking, Patient, Visit, Clinical, Voice, CareCard, MedicineHub, Tracker, Simulation, Admin, Webhooks, Interop
+        middleware/               # Cookies/Bearer auth, RBAC authorize, CSRF guard, rate limiting, error handler
+        models/                   # Mongoose models (Hospital, User, Patient, Visit, Appointment, EtaSnapshot, NotificationOutbox, DoseReminder, AuditLog, Drug, Consultation, etc.)
+        rules/                    # Deterministic safety checks (Allergy, Pediatric mg/kg, Interaction, Vitals, Lab LOINC, FEFO)
+        seed/                     # Demo clinic, 11 role accounts, 42 drugs, 26 EN/HI/TE visits across MAIN & EAST
+        services/                 # Visit FSM + undo, Queue ETA tracker, Notification orchestrator, PNG renderer, Dose scheduler, Audit hash chain
+        sockets/                  # Socket.IO server with tenant-isolated channels
+        worker.ts                 # Background Outbox dispatcher, no-show & idle-consult watchdogs
+      tests/                      # 16 Vitest + Supertest suites (190 tests)
     web/
-      public/                     # PWA manifest, SVG icon, Service Worker (vaidyavani-shell-v2)
+      public/                     # PWA manifest, SW, bundled Noto Devanagari/Telugu WOFF2, /landing/*.webp assets
       src/
-        components/               # AppLayout, VoiceConsole, Waveform, FieldRow, QueuePatientItem, ConflictModal, print/, meds/
-        features/                 # GuidedDemoRunner
-        hooks/                    # Auth, VoiceCapture, VoiceFields, SocketQueue, OfflineSync, Hotkeys, Theme
-        lib/                      # API client & actions, SpeechProvider, IndexedDB offline queue, voice commands, .ics generator
-        motion/                   # Calm Mode tokens, Three.js LobbyScene, Matter.js PillJarPhysics, BookFlip
-        pages/                    # 24 page components across desks, public portals, WaitingDisplay, KnownLimits & Admin
+        components/               # AppLayout, VoiceConsole, VoiceCallAgentModal, WhatsAppThreadModal, ReceptionStage, ConflictModal, print/, meds/
+        landing/                  # LandingPage interactive components & copy
+        lib/                      # API client & typed actions, IndexedDB offline queue, SpeechProvider, .ics generator
+        motion/                   # Silk, PourText, BookFlip, GlassShatter, Three.js LobbyScene, Matter.js PillJarPhysics
+        pages/                    # 30 route modules across Landing, Desks, Public Portals, Simulator, Showcase, Architecture, Admin & Errors
+    mobile/
+      vaidyavani-mobile.html      # Self-contained single-file Android APK WebView HTML + embedded logo
   packages/
-    shared/                       # Shared Zod schemas, constants, queue priority & ETA engine, dose-scheduler, clinic sim (10 unit tests)
-  e2e/                            # Playwright + @axe-core/playwright end-to-end & WCAG 2.2 AA suite (15 tests)
-  docs/                           # Architecture, Scale Report, Safety Case, Business Case, Regulatory Notes, Judge Q&A, Phase Reviews 0-7
-  docker-compose.yml              # Zero-key mongo:7 + single-origin app startup on port 4000
-  .env.example                    # Environment configuration reference
+    shared/                       # Shared Zod schemas, state FSM, specialist recommender, queue policy, ETA engine, dose scheduler, simulator (14 tests)
+  e2e/                            # Playwright + @axe-core/playwright specs across 24 tests in 3 suites
+  docs/                           # Architecture PNG, feature catalog, safety case, business case, judge Q&A, scale & compliance docs
+  docker-compose.yml              # Zero-key MongoDB 7 + single-origin Node startup on :4000
+  vercel.json                     # Vercel build, cache headers, and /api + /mobile rewrites to Render
 ```
 
 ---
 
-## Running with Docker
+## Quick Start (Docker & Local Development)
 
-The entire stack boots with a single command — **no local Node.js, pnpm, MongoDB, `.env`, or external API keys required**.
-
-### Prerequisites
-- Docker Engine 24+ and Docker Compose v2 (`docker compose`)
-- Free ports `4000` (Web + API) and `27017` (MongoDB)
-
+### Option 1 — Docker Compose (Single-Command Zero-Key Startup)
 ```bash
-git clone <YOUR_PUBLIC_REPO_URL>
+git clone <REPO_URL>
 cd vaidyavaniR
 docker compose up --build
 ```
+Serves API + built React UI on `http://localhost:4000` with auto-seeded demo data (`AUTO_SEED_DEMO=true`).
 
-| Service | Port | Role |
-| --- | --- | --- |
-| `mongo` | `27017` | Persistent MongoDB 7 with `mongosh` healthcheck |
-| `app` | `4000` | Production Express API serving built React UI (`apps/web/dist`), Socket.IO, OpenAPI docs, and auto-seeded demo data (`AUTO_SEED_DEMO=true`) |
-
-Verify with `curl http://localhost:4000/api/v1/health`.
-
----
-
-## Running Locally (Development Mode)
-
+### Option 2 — Local Development (`pnpm` + MongoDB)
 ```bash
-# 1. Install workspace dependencies
+# 1. Install dependencies
 pnpm install
 
-# 2. Optional env setup (env.ts supplies development defaults automatically)
+# 2. Configure optional environment variables (safe dev defaults built into env.ts)
 cp .env.example .env
 
 # 3. Ensure MongoDB is running on 27017 (or run: docker compose up -d mongo)
-# 4. Build shared package & seed 1 hospital, 10 accounts, 42 drugs, 26 visits
+# 4. Build packages and seed clean clinic baseline (11 users, 42 drugs, 26 visits)
 pnpm --filter @vaidyavani/shared build
 pnpm seed
 
-# 5. Start API (:4000) and Vite Web dev server (:5173)
+# 5. Start Express API (:4000) and Vite Web (:5173) together
 pnpm dev
 ```
 
-*(Windows pnpm note: if build scripts prompt for approval, run `pnpm approve-builds` for `bcrypt` and `esbuild`.)*
+Demo login accounts (`Demo@1234`):
+- `admin@demo.vaidyavani`, `reception@demo.vaidyavani`, `nurse@demo.vaidyavani`, `attendant@demo.vaidyavani`
+- `doctor@demo.vaidyavani` (Cabin 1), `doctor2@demo.vaidyavani` (Cabin 2), `doctor3@demo.vaidyavani` (Cabin 3), `doctor4@demo.vaidyavani` (Cabin 4)
+- `lab@demo.vaidyavani`, `pharmacy@demo.vaidyavani`, `billing@demo.vaidyavani`
 
 ---
 
-## Running an OPD Walkthrough
-
-Run an end-to-end journey using **Overview -> Guided Demo Runner** (Admin) or manually across desks using **`Demo@1234`**:
-
-| Step | Login / URL | Action |
-| --- | --- | --- |
-| **1. Reception & Tracker** | `reception@demo.vaidyavani` | Dictate/enter intake -> issue 8-char **Turn Tracker** code -> open `/t/:code` -> test `"Step out 10m"` & `"I'm here"`. |
-| **2. Triage & Display** | `nurse@demo.vaidyavani` | Dictate `"BP 158 over 96, pulse 108, temp 101.6, SpO2 92, weight 72 kg"` -> verify `P1/P2` priority -> view `/display?token=VV-DEMO-DISPLAY`. |
-| **3. Doctor** | `doctor@demo.vaidyavani` | Try Amoxicillin on penicillin-allergic patient -> verify **`422 SAFETY_BLOCK`** -> prescribe safe regimen + Approve. |
-| **4. Pharmacy & Medicine Hub** | `pharmacy@demo.vaidyavani` | Inspect FEFO shape/colour lots -> review `Kit A/B/C` slot bags -> complete Counter Teach-Back -> Dispense -> open `/m/:code` with 4-digit PIN. |
-| **5. Billing & Care Card** | `billing@demo.vaidyavani` | Review server tariffs + waiver + simulated UPI QR -> settle -> inspect Care Card (`/care-card`) audio & `.ics`. |
-| **6. Admin Ops & Onboarding** | `admin@demo.vaidyavani` | Inspect `/insights`, `/pilot-report`, `/admin/outbox` (Chaos Day & SMS/IVR simulator), `/admin/onboarding` (`CSV` import), and `/admin/audit`. |
-
----
-
-## Testing & Verification Commands
+## Testing & Verification
 
 ```bash
-# 1. Full TypeScript & Vite production build across all 3 packages
+# 1. Build TypeScript packages & production Vite bundle
 pnpm build
 
-# 2. Lint workspace source
+# 2. Lint source files cleanly
 pnpm lint -- --quiet
 
-# 3. Shared + API unit and integration tests (10 shared + 176 API across 14 suites)
+# 3. Shared + API unit and integration tests (14 shared + 190 API = 204 tests)
 pnpm test
 
-# 4. Discrete-event outpatient queue simulation (p95 wait/ETA benchmark)
+# 4. Discrete-event Monte-Carlo OPD simulation (target >= 80% within P80)
 pnpm sim:queue
 
-# 5. API burst load benchmark (900 calls across 60 concurrent clients)
-pnpm --filter @vaidyavani/api load:burst
-
-# 6. Playwright E2E + Light/Dark Axe WCAG 2.2 AA suite (15 tests, with dev servers & Mongo running)
-pnpm exec playwright test --reporter=list
+# 5. Exhaustive Playwright E2E + Axe WCAG 2.2 AA sweep (24 tests across 3 suites, with pnpm dev running)
+npx playwright test --reporter=list
 ```
+
+Latest verified test metrics:
+- **Unit & Integration (`pnpm test`):** `3` shared suites (`14/14` passed) + `16` API suites (`190/190` passed).
+- **Queue Simulator (`pnpm sim:queue`):** `81%` of `116` seen patients called within shown P80 (mean absolute error `6` min).
+- **Playwright E2E (`npx playwright test`):** `24/24` passed across `full-app-audit.spec.ts` (all 30 routes, error states, mobile HTML), `v21-e2e.spec.ts`, and `vaidyavani.spec.ts`.
 
 ---
 
 ## What Is Real, What Is Simulated & Known Limits
 
 ### What Is Real
-- **Deterministic safety & workflow engine:** Allergy cross-checks, adult daily limits, pediatric `minAgeYears`/`maxSingleMgPerKg`, FEFO atomic stock decrement, optimistic concurrency (`version`), SHA-256 tamper-evident `AuditLog`, FHIR R4 JSON Bundles, AES-256-GCM encrypted PII storage + HMAC-SHA256 blind indexes, and RBAC/CSRF middleware.
-- **Live queue ETA & adherence loops:** Priority+aging queue scoring, rolling P50/P80 estimation backed by `EtaSnapshot` actuals, idempotent `NotificationOutbox`, `Kit A/B/C` stratification, 4-digit PIN-gated Medicine Hub (`/m/:code`), offline IndexedDB queueing, and Light/Dark WCAG 2.2 AA accessible UI (`100 / 100` Lighthouse Accessibility on `/t/:code`, `/m/:code`, `/display`, `/known-limits`, and `/reception`).
-- **Route code-splitting & budgets:** `TrackerPage` route chunk is `6.00 kB` gzip (`18.06 kB` min) and lazy-loaded Three.js `LobbyScene` is `133.38 kB` gzip (`530.74 kB` min).
+- Full deterministic safety checks (`422 SAFETY_BLOCK`), atomic FEFO lot allocation, Strip-to-Bag guard, `Kit A/B/C` risk engine, `P1–P5` queue scoring & rolling ETA calibration, AES-256-GCM PII encryption + HMAC blind indexes, SHA-256 `AuditLog` tamper checks, FHIR R4 Bundle generation, offline IndexedDB queue, RBAC/CSRF protection, and bundled Indic print fonts.
+- Controllable real-API E2E execution in `/simulation`, live Render + Vercel deployments, and live Twilio/Meta webhook verification code paths.
 
-### What Is Simulated
-- **Messaging, IVR, ABHA & Payment gateways:** Default out-of-the-box adapters (`MESSAGING_PROVIDER=simulated`, `ABHA_PROVIDER=simulated`, `PAYMENT_PROVIDER=simulated`) model delivery webhooks, WhatsApp journey threads & Visual Medicine Cards (`NotificationOutbox`), UPI settlement, and EN/HI/TE Voice Calling Agent slots locally with zero paid API keys. Live Meta Cloud WhatsApp v21.0 header-image payloads are generated alongside simulated delivery threads.
-- **Local Ollama Clinical Advisor & Zero-Key Fallback:** When Ollama is reachable (`LLM_PROVIDER=ollama`, `OLLAMA_BASE_URL`), `/clinical/ai-suggest` and `/clinical/ai-suggest/stream` discover local models and stream differential diagnoses, lab suggestions, allergy-filtered in-stock Rx drafts, and advice; whenever Ollama is offline cold or times out (`4.5s`), deterministic clinical rules answer instantly with zero failures. Mandatory deterministic `422 SAFETY_BLOCK` still governs final prescription approval.
-- **Demo data:** All 10 seeded users, 42 drugs (flagged `demo_unverified` until Pharmacist/Admin sign-off), and 26 visits are 100% synthetic.
-- **Modelled unit-economics:** Messaging cost rate-cards on `/insights` (`~₹0.15` WhatsApp / `~₹0.18` SMS / `~₹0.60` IVR) and clinic ROI estimates on `/pilot-report` are explicit modelling aids, not billed telecom invoices or clinical trial outcomes.
+### What Is Simulated / Requires External Credentials
+- **WhatsApp & Telephony Accounts:** Zero-key `simulated` mode powers local demos and `/admin/outbox` inspection out of the box. Live WhatsApp delivery requires an unblocked/verified Meta Business Cloud API number (`MESSAGING_PROVIDER=meta_whatsapp`) or upgraded Twilio WhatsApp sender (`MESSAGING_PROVIDER=twilio`); live trial accounts impose template/sandbox/daily-quota limits outside code control.
+- **Voice AI & LLM Extraction:** Defaults to deterministic EN/HI/TE rules so demos never fail offline; optional local **Ollama** (`LLM_PROVIDER=ollama`) or cloud Gemini/OpenAI keys can be configured in `.env`.
+- **Android APK Microphone Permissions:** Inside basic WebView-to-APK wrappers that omit Chrome `SpeechRecognition` or native `RECORD_AUDIO` grants, `vaidyavani-mobile.html` falls back automatically to Android Keyboard `🎤` voice typing (`Gboard` / system mic) and Twilio Free Phone Callback.
+- **Payments & ABHA:** Uses simulated UPI QR / ABDM adapters unless Razorpay / ABDM credentials are supplied.
 
-### Known Limits (see `/known-limits` live in app)
-- **Zero regulatory certification:** NOT CDSCO SaMD cleared, NOT ABDM M1–M3 production certified, and NOT formally DPDP audit certified (`docs/regulatory-notes.md`, `docs/safety-case.md`).
-- **Standalone MongoDB in single-node Compose:** Uses `optimistic_fallback` atomic guards + compensation instead of replica-set multi-document ACID transactions.
-- **PII key management & demo flags:** Deployments handling real patients must set `ALLOW_DEMO_SECRETS=false`, `AUTO_SEED_DEMO=false`, and supply 32-byte KMS-managed `PII_ENCRYPTION_KEY` / `PII_HMAC_KEY`.
-- **Docker host check note:** `docker compose config --quiet` validates cleanly (`0` warnings), and `NODE_ENV=production node apps/api/dist/server.js` single-origin execution is tested directly with strict CSP headers (`0` CSP violations); local `docker compose up --build` requires a running Docker Engine daemon (`dockerDesktopLinuxEngine` was not started on the Windows verification host).
-
----
-
-## Roadmap
-
-1. **Automated ABDM NRCES FHIR validation & Sandbox M1–M3 harness** against official HAPI/NRCES StructureDefinitions.
-2. **Turnkey live gateway adapters** (Meta WhatsApp Cloud API, DLT-registered SMS templates, telephony IVR callbacks, and Razorpay signature verification).
-3. **Production KMS envelope encryption & multi-clinic tenant isolation** with Redis-backed multi-worker scheduling.
-
----
-
-## Disclaimers
-
-- **Clinical decision support only:** VaidyaVani assists outpatient documentation and workflow coordination; licensed clinicians remain responsible for every clinical order, vital override, dispense, and care instruction.
-- **No false compliance claims:** Privacy, security, and FHIR designs follow published engineering principles without claiming formal government or standards-body accreditation.
+### Known Limits (see `/known-limits` in app)
+- **Clinical Decision Support Prototype Only:** Not CDSCO SaMD cleared, not ABDM M1–M3 production certified, and not formally DPDP audit certified (`docs/regulatory-notes.md`, `docs/safety-case.md`). Clinicians hold final responsibility for all clinical decisions.
+- **Production Secrets:** Live deployments handling real patients must disable `ALLOW_DEMO_SECRETS` / `AUTO_SEED_DEMO` and supply dedicated 32-byte KMS-managed `PII_ENCRYPTION_KEY` / `PII_HMAC_KEY`.
 
 ---
 
 ## Documentation Index
 
-- [Architecture Overview](docs/architecture.md)
-- [End-to-End Flow & Complete Feature Catalog (V2.1)](docs/features-and-e2e-flow.md)
-- [Multi-Instance Horizontal Scaling Compose](docker-compose.scale.yml)
-- [Scale & Latency Report](docs/scale-report.md)
-- [Clinical Safety Case](docs/safety-case.md)
-- [Business Case & Impact Economics](docs/business-case.md)
-- [Regulatory & Compliance Notes](docs/regulatory-notes.md)
-- [Privacy, Security & DPDP Notes](docs/privacy-and-compliance.md)
-- [Voice & AI Pipeline](docs/ai-pipeline.md)
-- [FHIR R4 Mapping](docs/fhir-mapping.md)
-- [Deployment Guide](docs/deployment.md)
-- [Technical Judge Q&A (42 Q&As)](docs/judge-qa.md)
-- [V2 Audit & Phase Reviews (0–7)](docs/reviews/phase-7.md)
+- **[Complete Application Feature Catalog](FEATURES.md)**
+- **[Architecture PNG Diagram](docs/images/vaidyavani-e2e-architecture.png)**
+- **[Architecture Notes](docs/architecture.md)**
+- **[Clinical Safety Case](docs/safety-case.md)**
+- **[Scale & Latency Report](docs/scale-report.md)**
+- **[Business Case & Unit Economics](docs/business-case.md)**
+- **[Regulatory & Compliance Notes](docs/regulatory-notes.md)**
+- **[Privacy & DPDP Flows](docs/privacy-and-compliance.md)**
+- **[Voice & AI Extraction Pipeline](docs/ai-pipeline.md)**
+- **[FHIR R4 Mapping](docs/fhir-mapping.md)**
+- **[Deployment Guide](docs/deployment.md)**
+- **[Technical Judge Q&A](docs/judge-qa.md)**
+- **[V2 Audit & Phase Reviews (0–7)](docs/reviews/phase-7.md)**
 
 ---
 
-## Team
-
-**Scaler × Wispr Flow ("Build for Bharat") · Team: The Illusioners**
-
-| Member | Role |
-| --- | --- |
-| **Mannepalli Bala Praharsha** | Team Lead |
-| **Rakesh Sankar Pydi** | Member |
-
----
-
-**VaidyaVani** | **Speak Once. Care Safely.**
+**VaidyaVani** · *Speak Once. Care Safely.*

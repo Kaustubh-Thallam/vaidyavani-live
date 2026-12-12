@@ -8,9 +8,11 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
+import { z } from 'zod';
 import {
   AppointmentCheckInSchema,
   AppointmentRejectSchema,
+  LANGUAGES,
   PublicBookingSchema,
   VerifyBookingOtpSchema,
   formatShortOpToken,
@@ -45,6 +47,7 @@ import { notifyVisitStageWhatsapp } from '../services/whatsapp-journey.js';
 import { getCachedJson, invalidateCachePrefix, setCachedJson } from '../services/cache.js';
 import { RuleExtractionProvider } from '../ai/rule-extraction.js';
 import { LlmExtractionProvider } from '../ai/llm-extraction.js';
+import { transcribeServerAudio } from '../ai/server-speech.js';
 import { env } from '../config/env.js';
 import { computeUpfrontFeeEstimate, generateUhid, getNextDailyTokenSeq } from './patient.controller.js';
 
@@ -1549,6 +1552,22 @@ export async function staffRejectAppointment(req: Request, res: Response, next: 
     });
 
     res.json({ ok: true, id: updated._id.toString(), status: updated.status, rejectedReason: reason });
+  } catch (err) {
+    next(err);
+  }
+}
+
+const PublicVoiceTranscribeSchema = z.object({
+  audioBase64: z.string().min(16).max(6_000_000),
+  mimeType: z.string().default('audio/webm'),
+  language: z.enum(LANGUAGES).default('en'),
+});
+
+export async function transcribePublicVoiceAudio(req: Request, res: Response, next: NextFunction) {
+  try {
+    const { audioBase64, mimeType, language } = PublicVoiceTranscribeSchema.parse(req.body || {});
+    const result = await transcribeServerAudio({ audioBase64, mimeType, language });
+    res.json(result);
   } catch (err) {
     next(err);
   }

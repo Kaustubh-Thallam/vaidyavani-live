@@ -242,6 +242,28 @@ test.describe('Full VaidyaVani Whole-Application E2E Audit', () => {
     await page.locator('#bookPassArea').getByRole('button', { name: 'Verify OTP' }).click();
     await expect(page.locator('#bookPassArea')).toContainText('OP BOOKING PASS · BOOKED');
 
+    // 4b) Voice tab: verify APK WebView fallback when SpeechRecognition & getUserMedia are absent (no swallowed alert!)
+    const dialogs: string[] = [];
+    page.on('dialog', (d) => {
+      dialogs.push(d.message());
+      void d.dismiss();
+    });
+    await page.locator('nav.bottom-nav button[data-tab="voice"]').click();
+    await page.evaluate(() => {
+      try { delete (window as any).SpeechRecognition; } catch { /* ignore */ }
+      try { delete (window as any).webkitSpeechRecognition; } catch { /* ignore */ }
+      try {
+        Object.defineProperty(navigator, 'mediaDevices', { value: undefined, configurable: true });
+      } catch { /* ignore */ }
+    });
+    await page.locator('#micBtn').click();
+    await expect(page.locator('#voiceDiagBanner')).toBeVisible();
+    await expect(page.locator('#voiceDiagBanner')).toContainText(/Android APK \/ WebView Voice Tip|Gboard|SpeechRecognition/i);
+    await expect(page.locator('#voiceInput')).toBeFocused();
+    expect(dialogs, 'WebView fallback must never depend on native window.alert').toEqual([]);
+    await page.getByRole('button', { name: 'Sample EN Booking' }).click();
+    await expect(page.locator('#voicePassArea')).toContainText('OP BOOKING PASS');
+
     // 5) Staff tab: bearer mobile-login + scan booking + approve check-in + doctor availability controls
     await page.locator('nav.bottom-nav button[data-tab="staff"]').click();
     await page.locator('#sEmail').fill('doctor@demo.vaidyavani');

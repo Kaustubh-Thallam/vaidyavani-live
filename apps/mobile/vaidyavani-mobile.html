@@ -288,10 +288,11 @@
           <button class="chip" type="button" onclick="sendVoiceTurn('मेरा नाम आरव वर्मा, उम्र 6 साल, फोन 9876501234, बच्चे को बुखार है, हाँ सहमति है')">Sample HI</button>
           <button class="chip" type="button" onclick="sendVoiceTurn('నా పేరు లక్ష్మీ, ఫోన్ 9876543210, వయస్సు 45, జ్వరం మరియు దగ్గు ఉంది, అవును బుక్ చేయండి')">Sample TE</button>
         </div>
+        <div id="voiceDiagBanner" class="status-banner hidden" role="status" aria-live="polite" style="margin-bottom:8px;"></div>
         <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
           <button class="btn btn-sm" id="liveCallBtn" type="button" onclick="toggleLiveCall()">📞 Start Live Call</button>
           <button class="btn btn-sec btn-sm" id="micBtn" type="button" onclick="toggleMic()">🎤 Speak</button>
-          <input id="voiceInput" style="margin:0;flex:1;min-width:140px;" placeholder="Type or speak caller reply..." />
+          <input id="voiceInput" enterkeyhint="send" style="margin:0;flex:1;min-width:140px;" placeholder="Type or tap keyboard 🎤 mic..." />
           <button class="btn btn-sm" type="button" onclick="sendVoiceTurn()">Send</button>
         </div>
         <div id="voicePassArea" class="hidden"></div>
@@ -749,21 +750,9 @@
             renderPassCard('voicePassArea', res);
             document.getElementById('trackInput').value = res.appointment.bookingCode;
           }
-          if ('speechSynthesis' in window) {
-            try {
-              window.speechSynthesis.cancel();
-              var u = new SpeechSynthesisUtterance(res.replyText);
-              u.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
-              u.onend = function () {
-                if (liveCallLoop && !isBookedNow) startSingleListen();
-              };
-              window.speechSynthesis.speak(u);
-            } catch {
-              if (liveCallLoop && !isBookedNow) startSingleListen();
-            }
-          } else if (liveCallLoop && !isBookedNow) {
-            startSingleListen();
-          }
+          safeSpeakReply(res.replyText, function () {
+            if (liveCallLoop && !isBookedNow) startSingleListen();
+          });
         } catch (e) {
           liveCallLoop = false;
           document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
@@ -771,29 +760,182 @@
         }
       };
 
+      var activeMediaRecorder = null;
+      var activeMediaStream = null;
+      var activeMediaTimer = null;
+
+      function setVoiceBanner(htmlMsg, isWarn) {
+        var b = document.getElementById('voiceDiagBanner');
+        if (!b) return;
+        if (!htmlMsg) {
+          b.classList.add('hidden');
+          b.innerHTML = '';
+          return;
+        }
+        b.style.color = isWarn ? 'var(--bad)' : 'var(--primary)';
+        b.innerHTML = htmlMsg;
+        b.classList.remove('hidden');
+      }
+
+      function safeSpeakReply(text, onDone) {
+        var called = false;
+        function done() {
+          if (called) return;
+          called = true;
+          if (onDone) onDone();
+        }
+        if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+          var fallbackTimer = setTimeout(done, Math.min(12000, Math.max(2500, String(text || '').length * 65)));
+          try {
+            window.speechSynthesis.cancel();
+            var u = new SpeechSynthesisUtterance(text);
+            u.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
+            u.onend = u.onerror = function () {
+              clearTimeout(fallbackTimer);
+              done();
+            };
+            window.speechSynthesis.speak(u);
+          } catch {
+            clearTimeout(fallbackTimer);
+            done();
+          }
+        } else {
+          done();
+        }
+      }
+
+      function activateKeyboardMicFallback(reasonText) {
+        liveCallLoop = false;
+        document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
+        document.getElementById('micBtn').textContent = '🎤 Speak';
+        var inp = document.getElementById('voiceInput');
+        if (inp) {
+          inp.focus();
+          try { inp.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch {}
+        }
+        setVoiceBanner(
+          '<strong>Android APK / WebView Voice Tip:</strong> ' + esc(reasonText) +
+          ' Tap the text box below and press your keyboard\'s built-in <strong>🎤 Mic button</strong> (Gboard / Voice Typing — works 100% inside APKs!), or tap a Sample phrase / <strong>📲 Ring My Phone Free</strong> above.',
+          true
+        );
+      }
+
+      function stopActiveRecording() {
+        if (activeMediaTimer) { clearTimeout(activeMediaTimer); activeMediaTimer = null; }
+        if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+          try { activeMediaRecorder.stop(); } catch {}
+        }
+        if (activeMediaStream) {
+          try { activeMediaStream.getTracks().forEach(function (t) { t.stop(); }); } catch {}
+          activeMediaStream = null;
+        }
+        document.getElementById('micBtn').textContent = '🎤 Speak';
+      }
+
+      async function tryMediaRecorderFallback() {
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+          activateKeyboardMicFallback('This Android WebView does not expose browser SpeechRecognition or MediaRecorder audio capture.');
+          return;
+        }
+        try {
+          var stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          activeMediaStream = stream;
+          var chunks = [];
+          var mimeType = MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported('audio/webm') ? 'audio/webm' : '';
+          var rec = mimeType ? new MediaRecorder(stream, { mimeType: mimeType }) : new MediaRecorder(stream);
+          activeMediaRecorder = rec;
+          rec.ondataavailable = function (ev) { if (ev.data && ev.data.size > 0) chunks.push(ev.data); };
+          rec.onstop = async function () {
+            var usedMime = rec.mimeType || 'audio/webm';
+            if (activeMediaStream) {
+              try { activeMediaStream.getTracks().forEach(function (t) { t.stop(); }); } catch {}
+              activeMediaStream = null;
+            }
+            activeMediaRecorder = null;
+            document.getElementById('micBtn').textContent = '🎤 Speak';
+            if (!chunks.length) return;
+            setVoiceBanner('⏳ Transcribing voice recording...', false);
+            try {
+              var blob = new Blob(chunks, { type: usedMime });
+              var base64 = await new Promise(function (resolve, reject) {
+                var reader = new FileReader();
+                reader.onloadend = function () { resolve(String(reader.result || '')); };
+                reader.onerror = function () { reject(new Error('Audio read failed')); };
+                reader.readAsDataURL(blob);
+              });
+              var tr = await apiFetch('/api/v1/booking/public/voice-transcribe', {
+                method: 'POST',
+                body: JSON.stringify({ audioBase64: base64, mimeType: usedMime, language: activeLang }),
+              });
+              if (tr && tr.transcript) {
+                setVoiceBanner('', false);
+                sendVoiceTurn(tr.transcript);
+              } else {
+                activateKeyboardMicFallback('No speech detected in audio clip.');
+              }
+            } catch (err) {
+              activateKeyboardMicFallback(err && err.code === 'STT_UNAVAILABLE'
+                ? 'Server audio transcription key is disabled.'
+                : (err && err.message) || 'Audio transcription failed.');
+            }
+          };
+          rec.start();
+          document.getElementById('micBtn').textContent = '⏹ Stop & Send';
+          setVoiceBanner('🎙 Recording microphone audio... Tap <strong>⏹ Stop &amp; Send</strong> when done speaking.', false);
+          activeMediaTimer = setTimeout(stopActiveRecording, 15000);
+        } catch (micErr) {
+          stopActiveRecording();
+          activateKeyboardMicFallback('WebView blocked native microphone permission (' + ((micErr && micErr.name) || 'NotAllowedError') + ').');
+        }
+      }
+
+      document.getElementById('voiceInput').addEventListener('keydown', function (ev) {
+        if (ev.key === 'Enter') {
+          ev.preventDefault();
+          sendVoiceTurn();
+        }
+      });
+
       function startSingleListen() {
+        setVoiceBanner('', false);
         var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SR) {
-          liveCallLoop = false;
-          document.getElementById('liveCallBtn').textContent = '📞 Start Live Call';
-          alert('Microphone speech recognition unavailable in this WebView; tap sample phrases or type.');
+          tryMediaRecorderFallback();
           return;
         }
         if (recognition) { try { recognition.stop(); } catch {} recognition = null; }
-        recognition = new SR();
-        recognition.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
-        recognition.onresult = function (ev) {
-          var s = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
-          document.getElementById('micBtn').textContent = '🎤 Speak';
+        try {
+          recognition = new SR();
+          recognition.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
+          recognition.onresult = function (ev) {
+            var s = ev.results && ev.results[0] && ev.results[0][0] ? ev.results[0][0].transcript : '';
+            document.getElementById('micBtn').textContent = '🎤 Speak';
+            recognition = null;
+            setVoiceBanner('', false);
+            if (s) sendVoiceTurn(s);
+          };
+          recognition.onerror = function (ev) {
+            var errType = (ev && ev.error) || '';
+            document.getElementById('micBtn').textContent = '🎤 Speak';
+            recognition = null;
+            if (errType === 'not-allowed' || errType === 'service-not-allowed' || errType === 'audio-capture' || errType === 'network') {
+              tryMediaRecorderFallback();
+            } else if (errType && errType !== 'aborted') {
+              setVoiceBanner('Speech capture stopped (' + esc(errType) + '). Try again or use Android keyboard 🎤 mic below.', true);
+            }
+          };
+          recognition.onend = function () {
+            document.getElementById('micBtn').textContent = '🎤 Speak';
+            recognition = null;
+          };
+          document.getElementById('micBtn').textContent = '⏹ Listening';
+          setVoiceBanner('🎙 Listening... Speak your Name, Mobile, Age & Symptoms.', false);
+          recognition.start();
+        } catch (startErr) {
           recognition = null;
-          if (s) sendVoiceTurn(s);
-        };
-        recognition.onerror = recognition.onend = function () {
           document.getElementById('micBtn').textContent = '🎤 Speak';
-          recognition = null;
-        };
-        document.getElementById('micBtn').textContent = '⏹ Listening';
-        recognition.start();
+          tryMediaRecorderFallback();
+        }
       }
 
       window.toggleLiveCall = function () {
@@ -802,7 +944,8 @@
         if (!liveCallLoop) {
           btn.textContent = '📞 Start Live Call';
           if (recognition) { try { recognition.stop(); } catch {} recognition = null; }
-          document.getElementById('micBtn').textContent = '🎤 Speak';
+          stopActiveRecording();
+          setVoiceBanner('', false);
           try { if ('speechSynthesis' in window) window.speechSynthesis.cancel(); } catch {}
           return;
         }
@@ -812,19 +955,9 @@
           : activeLang === 'te'
             ? 'నమస్కారం! మీ పేరు, ఫోన్ నంబర్, వయస్సు మరియు లక్షణాలు చెప్పండి.'
             : 'Namaste! Tell me your full name, 10-digit mobile number, age and symptoms.';
-        if ('speechSynthesis' in window) {
-          try {
-            window.speechSynthesis.cancel();
-            var u = new SpeechSynthesisUtterance(greet);
-            u.lang = activeLang === 'hi' ? 'hi-IN' : activeLang === 'te' ? 'te-IN' : 'en-IN';
-            u.onend = function () { if (liveCallLoop) startSingleListen(); };
-            window.speechSynthesis.speak(u);
-          } catch {
-            startSingleListen();
-          }
-        } else {
-          startSingleListen();
-        }
+        safeSpeakReply(greet, function () {
+          if (liveCallLoop) startSingleListen();
+        });
       };
 
       window.toggleMic = function () {
@@ -832,6 +965,10 @@
           recognition.stop();
           recognition = null;
           document.getElementById('micBtn').textContent = '🎤 Speak';
+          return;
+        }
+        if (activeMediaRecorder && activeMediaRecorder.state !== 'inactive') {
+          stopActiveRecording();
           return;
         }
         startSingleListen();

@@ -159,6 +159,7 @@ app.use('/api/v1/webhooks', publicTokenLimiter);
 
 // ── Parsing ──
 app.use('/api/v1/voice/transcribe', express.json({ limit: '10mb' }));
+app.use('/api/v1/booking/public/voice-transcribe', express.json({ limit: '6mb' }));
 app.use(express.json({
   limit: '2mb',
   verify: (req: any, _res, buf) => {
