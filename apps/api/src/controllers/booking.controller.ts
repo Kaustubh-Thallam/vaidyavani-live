@@ -353,28 +353,38 @@ export async function createBookingRecord(params: {
         ? `${roster.hospital.name}: బుకింగ్ కోడ్ ${bookingCode}. OTP: ${otp}. డాక్టర్: ${doctorLabel}. పాస్ లింక్: ${bookingPassUrl}`
         : `${roster.hospital.name}: Pre-booking ${bookingCode} OTP is ${otp}. Doctor: ${doctorLabel}. Pass: ${bookingPassUrl}`;
 
-  await enqueueTurnNotification({
-    hospitalId: roster.hospital.id,
-    idempotencyKey: `${appt._id.toString()}:BOOKING_OTP`,
-    eventType: 'BOOKING_OTP',
-    preferredChannel: 'whatsapp',
-    recipientPhone: params.phone,
-    recipientLabel: `${formatNameInitials(params.patientName)} (Booking ${bookingCode})`,
-    consentGranted: params.notifyConsent,
-    language: params.preferredLanguage,
-    message: otpMsg,
-    templateId: `WA_BOOKING_OTP_${params.preferredLanguage.toUpperCase()}`,
-    metadata: {
-      bookingCode,
-      barcodeValue,
-      slotDate,
-      slotWindow: params.slotWindow || 'Next Available',
-      doctorName: selectedDoctor?.name,
-      roomNumber: selectedDoctor?.roomNumber,
-      bookingPassUrl,
-      simulateOnly: Boolean(params.simulateOutboxOnly),
+  const otpOutbox = await enqueueTurnNotification(
+    {
+      hospitalId: roster.hospital.id,
+      idempotencyKey: `${appt._id.toString()}:BOOKING_OTP`,
+      eventType: 'BOOKING_OTP',
+      preferredChannel: 'whatsapp',
+      recipientPhone: params.phone,
+      recipientLabel: `${formatNameInitials(params.patientName)} (Booking ${bookingCode})`,
+      consentGranted: params.notifyConsent,
+      language: params.preferredLanguage,
+      message: otpMsg,
+      templateId: `WA_BOOKING_OTP_${params.preferredLanguage.toUpperCase()}`,
+      metadata: {
+        bookingCode,
+        barcodeValue,
+        slotDate,
+        slotWindow: params.slotWindow || 'Next Available',
+        doctorName: selectedDoctor?.name,
+        roomNumber: selectedDoctor?.roomNumber,
+        bookingPassUrl,
+        simulateOnly: Boolean(params.simulateOutboxOnly),
+      },
     },
-  });
+    { awaitDispatch: env.NODE_ENV === 'production' && !params.simulateOutboxOnly },
+  );
+
+  const otpDeliveredLive = Boolean(
+    otpOutbox &&
+      (otpOutbox.status === 'sent' || otpOutbox.status === 'delivered') &&
+      otpOutbox.provider &&
+      !String(otpOutbox.provider).includes('simulated'),
+  );
 
   if (initialStatus === 'BOOKED') {
     await enqueueTurnNotification({
@@ -405,6 +415,7 @@ export async function createBookingRecord(params: {
     selectedDoctor,
     recommendation,
     otp,
+    otpDeliveredLive,
   };
 }
 
@@ -738,13 +749,15 @@ export async function createPublicBooking(req: Request, res: Response, next: Nex
       autoConfirmBooked: parsed.bookingSource === 'reception',
     });
 
+    const includeFallbackOtp = env.NODE_ENV !== 'production' || !created.otpDeliveredLive;
+
     res.status(201).json({
       appointment: serializePublicAppointment(created.appt, created.selectedDoctor),
       recommendation: created.recommendation,
       qrPayload: `/book/status/${created.appt.bookingCode}`,
       barcodeValue: created.appt.barcodeValue,
       otpRequired: created.appt.status === 'PENDING_CHECKIN',
-      ...(env.MESSAGING_PROVIDER !== 'meta_whatsapp' ? { demoOtp: created.otp } : {}),
+      ...(includeFallbackOtp ? { demoOtp: created.otp } : {}),
     });
   } catch (err) {
     next(err);
@@ -1200,7 +1213,9 @@ export async function processVoiceBookingTurn(input: VoiceTurnInput): Promise<Vo
       recommendation: bookingResult.recommendation,
       qrPayload: `/book/status/${bookingResult.appt.bookingCode}`,
       barcodeValue: bookingResult.appt.barcodeValue,
-      ...(env.MESSAGING_PROVIDER !== 'meta_whatsapp' ? { demoOtp: bookingResult.otp } : {}),
+      ...(env.NODE_ENV !== 'production' || !bookingResult.otpDeliveredLive
+        ? { demoOtp: bookingResult.otp }
+        : {}),
     },
   };
 }

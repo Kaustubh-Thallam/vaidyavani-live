@@ -296,7 +296,7 @@ function buildOutboxDocData(params: EnqueueTurnNotificationInput) {
 
 export async function enqueueTurnNotification(
   params: EnqueueTurnNotificationInput,
-  opts?: { skipPrecheck?: boolean },
+  opts?: { skipPrecheck?: boolean; awaitDispatch?: boolean },
 ): Promise<INotificationOutbox | null> {
   if (!opts?.skipPrecheck) {
     const existing = await NotificationOutbox.findOne({ idempotencyKey: params.idempotencyKey });
@@ -308,10 +308,13 @@ export async function enqueueTurnNotification(
   try {
     const doc = await NotificationOutbox.create(docData);
 
-    // Non-blocking background dispatch keeps clinical HTTP transitions fast
+    // Non-blocking background dispatch keeps clinical HTTP transitions fast unless caller asks to await delivery result
     if (doc.status === 'pending' && !doc.dryRun) {
-      if (env.NODE_ENV === 'test') {
-        await dispatchOutboxItem(doc);
+      if (env.NODE_ENV === 'test' || opts?.awaitDispatch) {
+        await Promise.race([
+          dispatchOutboxItem(doc).catch(() => doc),
+          new Promise<INotificationOutbox>((resolve) => setTimeout(() => resolve(doc), 2500)),
+        ]);
       } else {
         setImmediate(() => {
           dispatchOutboxItem(doc).catch(() => {});

@@ -187,6 +187,15 @@ app.get('/api/docs', (_req, res) => {
 
 // ── API Routes ──
 app.use('/api/v1', routes);
+app.use('/api', (req, res) => {
+  res.status(404).json({
+    error: {
+      code: 'API_ROUTE_NOT_FOUND',
+      message: `API endpoint ${req.method} ${req.originalUrl} does not exist. Check /api/docs for valid endpoints.`,
+      requestId: res.locals.requestId,
+    },
+  });
+});
 
 // ── Mobile Single-HTML App Endpoint (/mobile) ──
 const mobileHtmlPath = path.resolve(__dirname, '../../mobile/vaidyavani-mobile.html');

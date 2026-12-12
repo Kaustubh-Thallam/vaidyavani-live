@@ -195,6 +195,8 @@
       <div id="pingResult" class="muted" style="margin-top:8px;"></div>
     </section>
 
+    <div id="apiConnBanner" class="status-banner hidden" style="color:var(--bad);margin-bottom:12px;"></div>
+
     <!-- TAB 1: QR OP BOOKING -->
     <section id="tab-book" class="tab-page">
       <div class="card">
@@ -372,11 +374,20 @@
       const STORAGE_API = 'vv_mobile_api_url';
       const STORAGE_TOKEN = 'vv_mobile_bearer';
       const STORAGE_USER = 'vv_mobile_user';
-      const isHostedOrigin = typeof window !== 'undefined' && /^https?:$/i.test(window.location.protocol) && window.location.port !== '5173';
+      const CLOUD_FALLBACK_API = 'https://vaidyavani-live.onrender.com';
+      const locProto = typeof window !== 'undefined' ? window.location.protocol : '';
+      const locHost = typeof window !== 'undefined' ? window.location.hostname : '';
+      const locPort = typeof window !== 'undefined' ? window.location.port : '';
+      const isLocalNonApiHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(locHost) && locPort !== '4000';
+      const isHostedOrigin = /^https?:$/i.test(locProto) && !isLocalNonApiHost;
       const DEFAULT_API = isHostedOrigin ? window.location.origin : 'http://localhost:4000';
 
-      let savedApi = localStorage.getItem(STORAGE_API) || '';
-      if (isHostedOrigin && (!savedApi || savedApi.indexOf('localhost') !== -1)) {
+      let savedApi = (localStorage.getItem(STORAGE_API) || '').trim();
+      if (savedApi && (/trycloudflare\.com/i.test(savedApi) || /^https?:\/\/(localhost|127\.0\.0\.1):(5500|5501|5173|3000|8000|8080)\b/i.test(savedApi))) {
+        localStorage.removeItem(STORAGE_API);
+        savedApi = '';
+      }
+      if (isHostedOrigin && (!savedApi || savedApi.indexOf('localhost') !== -1 || savedApi.indexOf('127.0.0.1') !== -1)) {
         savedApi = DEFAULT_API;
       }
       let apiBase = (savedApi || DEFAULT_API).replace(/\/$/, '');
@@ -388,6 +399,20 @@
       let voiceState = {};
       let recognition = null;
       let liveCallLoop = false;
+
+      function esc(v) {
+        return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) {
+          return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c];
+        });
+      }
+
+      window.switchApiAndReload = function (url) {
+        apiBase = String(url || DEFAULT_API).trim().replace(/\/$/, '');
+        localStorage.setItem(STORAGE_API, apiBase);
+        document.getElementById('apiUrlInput').value = apiBase;
+        updateConnLabel();
+        loadRoster();
+      };
 
       document.getElementById('apiUrlInput').value = apiBase;
       updateConnLabel();
@@ -435,15 +460,70 @@
         document.getElementById('cfgPanel').classList.add('hidden');
       };
 
+      function buildApiError(status, data, rawText, path) {
+        var apiErr = (data && data.error) || {};
+        var code = apiErr.code || ('HTTP_' + status);
+        var serverMsg = apiErr.message || (data && data.message) || '';
+        var detailSuffix = '';
+        if (apiErr.details && Array.isArray(apiErr.details) && apiErr.details.length) {
+          detailSuffix = ' (' + apiErr.details.map(function (d) { return (d.path ? d.path + ': ' : '') + (d.message || ''); }).filter(Boolean).join('; ') + ')';
+        }
+        var isHtmlHost = !serverMsg && /^\s*(<!doctype|<html|<pre>|Cannot\s+(GET|POST|PUT|DELETE))/i.test(rawText || '');
+        var msg = '';
+        if (status === 404) {
+          if (isHtmlHost) {
+            code = 'STATIC_HOST_404';
+            msg = 'HTTP 404 Static Host Error: "' + apiBase + path + '" returned HTML instead of VaidyaVani API. Tap ⚙ API and choose localhost:4000 or Cloud Render.';
+          } else if (serverMsg) {
+            msg = serverMsg + ' [' + code + ']';
+          } else {
+            code = 'ENDPOINT_NOT_FOUND';
+            msg = 'HTTP 404 Not Found: Endpoint "' + path + '" does not exist on ' + apiBase + '.';
+          }
+        } else if (status === 400 || status === 422) {
+          msg = (serverMsg || 'Validation error (' + status + ')') + detailSuffix + ' [' + code + ']';
+        } else if (status === 401) {
+          msg = (serverMsg || 'Authentication / PIN / OTP required') + ' [' + status + ' ' + code + ']';
+        } else if (status === 403) {
+          msg = 'Access denied (403 ' + code + '): ' + (serverMsg || 'Insufficient role permissions.');
+        } else if (status === 409) {
+          msg = 'Conflict (409 ' + code + '): ' + (serverMsg || 'Record already updated.');
+        } else if (status === 410) {
+          msg = 'Expired (410 ' + code + '): ' + (serverMsg || 'OTP or pass expired.');
+        } else if (status === 429) {
+          msg = 'Rate limit reached (429): Please wait a few seconds and retry.';
+        } else if (status >= 500) {
+          msg = 'Server error (' + status + ' ' + code + '): ' + (serverMsg || 'Backend encountered an error.');
+        } else {
+          msg = serverMsg || ('HTTP ' + status + ' at ' + path);
+        }
+        var err = new Error(msg);
+        err.status = status;
+        err.code = code;
+        return err;
+      }
+
       async function apiFetch(path, opts) {
         opts = opts || {};
         var headers = Object.assign({ 'Content-Type': 'application/json' }, opts.headers || {});
         if (authToken && !path.includes('/public/') && !path.includes('/tracker/') && !path.includes('/medicine-hub/')) {
           headers['Authorization'] = 'Bearer ' + authToken;
         }
-        var res = await fetch(apiBase + path, Object.assign({}, opts, { headers: headers }));
-        var data = await res.json().catch(function () { return {}; });
-        if (!res.ok) throw new Error((data.error && data.error.message) || ('HTTP ' + res.status));
+        var res;
+        try {
+          res = await fetch(apiBase + path, Object.assign({}, opts, { headers: headers }));
+        } catch (netErr) {
+          var offlineErr = new Error('Cannot reach backend at ' + apiBase + ' (' + (netErr && netErr.message ? netErr.message : 'Network offline / CORS') + '). Start backend or tap ⚙ API.');
+          offlineErr.status = 0;
+          offlineErr.code = 'NETWORK_ERROR';
+          throw offlineErr;
+        }
+        var rawText = await res.text().catch(function () { return ''; });
+        var data = {};
+        if (rawText) {
+          try { data = JSON.parse(rawText); } catch {}
+        }
+        if (!res.ok) throw buildApiError(res.status, data, rawText, path);
         return data;
       }
 
@@ -453,9 +533,9 @@
         try {
           var t0 = Date.now();
           var h = await apiFetch('/api/v1/health');
-          out.innerHTML = '<span class="badge b-ok">Connected in ' + (Date.now() - t0) + 'ms · DB: ' + (h.db || 'ok') + '</span>';
+          out.innerHTML = '<span class="badge b-ok">Connected in ' + (Date.now() - t0) + 'ms · DB: ' + esc(h.db || 'ok') + '</span>';
         } catch (e) {
-          out.innerHTML = '<span class="badge b-bad">Unreachable: ' + e.message + '</span>';
+          out.innerHTML = '<span class="badge b-bad">Unreachable: ' + esc(e.message) + '</span>';
         }
       };
 
@@ -495,8 +575,10 @@
       }
 
       async function loadRoster() {
+        var bannerEl = document.getElementById('apiConnBanner');
         try {
           roster = await apiFetch('/api/v1/booking/public/roster');
+          if (bannerEl) bannerEl.classList.add('hidden');
           if (roster.hospital && roster.hospital.name) {
             document.getElementById('clinicTitle').textContent = roster.hospital.name;
           }
@@ -515,7 +597,16 @@
             opt.textContent = d.name + ' (' + d.department + ' · ' + d.availabilityStatus + ' · ~' + d.p50Minutes + 'm)';
             sel.appendChild(opt);
           });
-        } catch {}
+        } catch (err) {
+          if (bannerEl) {
+            bannerEl.classList.remove('hidden');
+            bannerEl.innerHTML = '<div><strong>API Connection Issue:</strong> ' + esc(err && err.message ? err.message : 'Unable to load clinic roster.') + '</div>' +
+              '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">' +
+              '<button class="btn btn-sec btn-sm" type="button" onclick="loadRoster()">Retry</button>' +
+              '<button class="btn btn-sm" type="button" onclick="switchApiAndReload(\'' + CLOUD_FALLBACK_API + '\')">Use Cloud Render API</button>' +
+              '</div>';
+          }
+        }
       }
       loadRoster();
 
@@ -544,8 +635,11 @@
             }),
           });
           recEl.classList.remove('hidden');
-          recEl.innerHTML = '✨ Recommended: <strong>' + r.recommendation.department + '</strong>' + (r.recommendedDoctor ? ' → ' + r.recommendedDoctor.name : '');
-        } catch {}
+          recEl.innerHTML = '✨ Recommended: <strong>' + esc(r.recommendation.department) + '</strong>' + (r.recommendedDoctor ? ' → ' + esc(r.recommendedDoctor.name) : '');
+        } catch (err) {
+          recEl.classList.remove('hidden');
+          recEl.innerHTML = '<span style="color:var(--bad);">Recommendation unavailable: ' + esc(err.message) + '</span>';
+        }
       }
 
       function renderPassCard(targetId, res) {
@@ -553,26 +647,33 @@
         el.classList.remove('hidden');
         var a = res.appointment;
         var html = '<div class="pass-box">' +
-          '<div style="font-size:12px;font-weight:700;color:#0B4F44;">OP BOOKING PASS · ' + a.status + '</div>' +
-          '<div style="font-size:22px;font-weight:900;font-family:monospace;margin:4px 0;">' + a.bookingCode + '</div>' +
+          '<div style="font-size:12px;font-weight:700;color:#0B4F44;">OP BOOKING PASS · ' + esc(a.status) + '</div>' +
+          '<div style="font-size:22px;font-weight:900;font-family:monospace;margin:4px 0;">' + esc(a.bookingCode) + '</div>' +
           renderBarcodeSvg(res.barcodeValue || a.barcodeValue) +
-          '<div style="font-size:12px;margin-top:8px;">Doctor: <strong>' + ((a.doctor && a.doctor.name) || 'Assigned OPD') + '</strong></div>';
+          '<div style="font-size:12px;margin-top:8px;">Doctor: <strong>' + esc((a.doctor && a.doctor.name) || 'Assigned OPD') + '</strong></div>';
         if (a.status === 'PENDING_CHECKIN' && res.demoOtp) {
-          html += '<div style="margin-top:8px;padding:8px;background:#FFFCE8;border-radius:10px;font-size:12px;">OTP (WhatsApp Sim): <strong>' + res.demoOtp + '</strong> <button class="btn btn-sm" style="margin-left:6px;" onclick="confirmPassOtp(\'' + a.bookingCode + '\',\'' + res.demoOtp + '\',\'' + targetId + '\')">Verify OTP</button></div>';
+          html += '<div style="margin-top:8px;padding:8px;background:#FFFCE8;border-radius:10px;font-size:12px;">OTP (WhatsApp Sim): <strong>' + esc(res.demoOtp) + '</strong> <button class="btn btn-sm" style="margin-left:6px;" onclick="confirmPassOtp(\'' + esc(a.bookingCode) + '\',\'' + esc(res.demoOtp) + '\',\'' + esc(targetId) + '\')">Verify OTP</button></div>';
         } else if (a.status === 'PENDING_CHECKIN') {
-          html += '<div style="margin-top:8px;display:flex;gap:6px;justify-content:center;"><input id="otpManual_' + targetId + '" style="margin:0;width:110px;font-family:monospace;text-align:center;" placeholder="4-digit OTP" /><button class="btn btn-sm" onclick="confirmPassOtp(\'' + a.bookingCode + '\',document.getElementById(\'otpManual_' + targetId + '\').value,\'' + targetId + '\')">Verify OTP</button></div>';
+          html += '<div style="margin-top:8px;display:flex;gap:6px;justify-content:center;"><input id="otpManual_' + esc(targetId) + '" style="margin:0;width:110px;font-family:monospace;text-align:center;" placeholder="4-digit OTP" /><button class="btn btn-sm" onclick="confirmPassOtp(\'' + esc(a.bookingCode) + '\',document.getElementById(\'otpManual_' + esc(targetId) + '\').value,\'' + esc(targetId) + '\')">Verify OTP</button></div>';
         }
-        html += '</div>';
+        html += '<div id="otpErr_' + esc(targetId) + '" class="muted hidden" style="color:var(--bad);margin-top:6px;"></div></div>';
         el.innerHTML = html;
       }
 
       window.confirmPassOtp = async function (code, otp, targetId) {
+        var otpErrEl = document.getElementById('otpErr_' + targetId);
+        if (otpErrEl) { otpErrEl.textContent = ''; otpErrEl.classList.add('hidden'); }
         try {
           var res = await apiFetch('/api/v1/booking/public/' + encodeURIComponent(code) + '/verify-otp', {
             method: 'POST', body: JSON.stringify({ otp: otp }),
           });
           renderPassCard(targetId, { appointment: res.appointment, barcodeValue: res.appointment.barcodeValue });
-        } catch (e) { alert(e.message); }
+        } catch (e) {
+          if (otpErrEl) {
+            otpErrEl.textContent = e.message;
+            otpErrEl.classList.remove('hidden');
+          }
+        }
       };
 
       document.getElementById('bookForm').onsubmit = async function (e) {
@@ -759,28 +860,43 @@
       window.lookupTrack = async function () {
         var code = document.getElementById('trackInput').value.trim();
         var out = document.getElementById('trackOutput');
-        if (!code) return;
+        if (!code) {
+          out.innerHTML = '<div class="status-banner" style="color:var(--bad);">Enter a Booking Code (e.g. QRBK...) or 8-char Tracker Code (T...).</div>';
+          return;
+        }
         out.innerHTML = '<p class="muted">Loading live status...</p>';
         try {
           var res = await apiFetch('/api/v1/booking/public/' + encodeURIComponent(code));
           var waHtml = '<div class="wa-thread"><div style="font-size:11px;font-weight:800;margin-bottom:6px;color:#0B4F44;">WhatsApp Journey Updates</div>';
           (res.whatsappThread || []).forEach(function (m) {
-            var cardImg = m.metadata && m.metadata.cardPngUrl ? '<img src="' + m.metadata.cardPngUrl + '" alt="WhatsApp Card" style="width:100%;border-radius:8px;margin-top:6px;border:1px solid var(--border);" onerror="this.style.display=\'none\'" />' : '';
-            var errNote = m.status === 'failed' && m.lastError ? '<div style="margin-top:4px;font-size:11px;color:var(--bad);">⚠ ' + m.lastError + '</div>' : '';
-            waHtml += '<div class="wa-msg"><strong>' + m.eventType + ' (' + m.status + ')</strong><br/>' + m.message + errNote + cardImg + '</div>';
+            var cardImg = m.metadata && m.metadata.cardPngUrl ? '<img src="' + esc(m.metadata.cardPngUrl) + '" alt="WhatsApp Card" style="width:100%;border-radius:8px;margin-top:6px;border:1px solid var(--border);" onerror="this.style.display=\'none\'" />' : '';
+            var errNote = m.status === 'failed' && m.lastError ? '<div style="margin-top:4px;font-size:11px;color:var(--bad);">⚠ ' + esc(m.lastError) + '</div>' : '';
+            waHtml += '<div class="wa-msg"><strong>' + esc(m.eventType) + ' (' + esc(m.status) + ')</strong><br/>' + esc(m.message) + errNote + cardImg + '</div>';
           });
           if (!res.whatsappThread || res.whatsappThread.length === 0) {
             waHtml += '<div class="muted">No WhatsApp messages yet.</div>';
           }
           waHtml += '</div>';
-          out.innerHTML = '<div class="status-banner">Code <strong>' + res.appointment.bookingCode + '</strong> · Status: <strong>' + res.appointment.status + '</strong>' + (res.appointment.linkedVisit ? ' · Token: <strong>' + res.appointment.linkedVisit.shortToken + '</strong>' : '') + '</div>' + waHtml;
+          out.innerHTML = '<div class="status-banner">Code <strong>' + esc(res.appointment.bookingCode) + '</strong> · Status: <strong>' + esc(res.appointment.status) + '</strong>' + (res.appointment.linkedVisit ? ' · Token: <strong>' + esc(res.appointment.linkedVisit.shortToken) + '</strong>' : '') + '</div>' + waHtml;
           return;
-        } catch {}
+        } catch (bookErr) {
+          if (bookErr.status === 0 || bookErr.code === 'STATIC_HOST_404' || bookErr.status >= 500) {
+            out.innerHTML = '<div class="status-banner" style="color:var(--bad);">' + esc(bookErr.message) + '</div>';
+            return;
+          }
+          if (bookErr.code !== 'BOOKING_NOT_FOUND') {
+            out.innerHTML = '<div class="status-banner" style="color:var(--bad);">' + esc(bookErr.message) + '</div>';
+            return;
+          }
+        }
         try {
           var tr = await apiFetch('/api/v1/tracker/' + encodeURIComponent(code));
-          out.innerHTML = '<div class="status-banner">Token <strong>' + tr.shortToken + '</strong> · Stage: <strong>' + tr.state + '</strong> · Ahead: ' + (tr.positionAhead || 0) + '</div>';
+          out.innerHTML = '<div class="status-banner">Token <strong>' + esc(tr.shortToken) + '</strong> · Stage: <strong>' + esc(tr.state) + '</strong> · Ahead: ' + esc(tr.positionAhead || 0) + '</div>';
         } catch (e) {
-          out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>';
+          var msg = (e.code === 'INVALID_TRACKER_CODE' || e.code === 'TRACKER_NOT_FOUND')
+            ? 'Booking/Tracker "' + esc(code) + '" not found. Check your QR booking code (QRBK...) or 8-char tracker code (T...). Server: ' + esc(e.message)
+            : e.message;
+          out.innerHTML = '<div class="status-banner" style="color:var(--bad);">' + esc(msg) + '</div>';
         }
       };
 
@@ -789,7 +905,10 @@
         var code = document.getElementById('medCode').value.trim();
         var pin = document.getElementById('medPin').value.trim();
         var out = document.getElementById('medOutput');
-        if (!code || !pin) return;
+        if (!code || !pin) {
+          out.innerHTML = '<div class="status-banner" style="color:var(--bad);">Enter both your 8-character Medicine Hub Code and 4-digit Year of Birth PIN.</div>';
+          return;
+        }
         out.innerHTML = '<p class="muted">Unlocking picture card...</p>';
         try {
           var data = await apiFetch('/api/v1/medicine-hub/' + encodeURIComponent(code) + '/unlock', {
@@ -797,17 +916,17 @@
           });
           var pngUrl = apiBase + '/api/v1/medicine-hub/' + encodeURIComponent(code) + '/card.png?pin=' + encodeURIComponent(pin);
           var svgUrl = apiBase + '/api/v1/medicine-hub/' + encodeURIComponent(code) + '/card.svg?pin=' + encodeURIComponent(pin);
-          var html = '<img src="' + pngUrl + '" alt="Pictorial Medicine Card" onerror="this.onerror=null;this.src=\'' + svgUrl + '\'" style="width:100%;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fff;" />';
+          var html = '<img src="' + esc(pngUrl) + '" alt="Pictorial Medicine Card" onerror="this.onerror=null;this.src=\'' + esc(svgUrl) + '\'" style="width:100%;border-radius:12px;border:1px solid var(--border);margin-bottom:10px;background:#fff;" />';
           if (data.schedulePlan && data.schedulePlan.slots) {
             Object.keys(data.schedulePlan.slots).forEach(function (slot) {
               var items = data.schedulePlan.slots[slot] || [];
               if (items.length === 0) return;
-              html += '<div class="status-banner"><strong>' + slot.toUpperCase() + ':</strong> ' + items.map(function (i) { return i.name + ' (' + (i.quantityPerDose || 1) + ' ' + (i.unit || 'tab') + ')'; }).join(', ') + '</div>';
+              html += '<div class="status-banner"><strong>' + esc(slot.toUpperCase()) + ':</strong> ' + items.map(function (i) { return esc(i.name) + ' (' + esc(i.quantityPerDose || 1) + ' ' + esc(i.unit || 'tab') + ')'; }).join(', ') + '</div>';
             });
           }
           out.innerHTML = html;
         } catch (e) {
-          out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>';
+          out.innerHTML = '<div class="status-banner" style="color:var(--bad);">' + esc(e.message) + '</div>';
         }
       };
 
@@ -858,8 +977,8 @@
           var r = await apiFetch('/api/v1/visits/doctor-availability', {
             method: 'POST', body: JSON.stringify({ status: st, breakMinutes: mins }),
           });
-          out.innerHTML = '<div class="status-banner">Status set: <strong>' + r.availabilityStatus + '</strong></div>';
-        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+          out.innerHTML = '<div class="status-banner">Status set: <strong>' + esc(r.availabilityStatus) + '</strong></div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + esc(e.message) + '</p>'; }
       };
 
       window.staffCallNext = async function () {
@@ -867,24 +986,27 @@
         try {
           var r = await apiFetch('/api/v1/visits/call-next', { method: 'POST', body: JSON.stringify({}) });
           out.innerHTML = r.empty
-            ? '<div class="status-banner">' + r.message + '</div>'
-            : '<div class="status-banner">Calling <strong>' + r.visit.shortToken + '</strong> (' + (r.visit.patientId && r.visit.patientId.name || 'Patient') + ')</div>';
-        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+            ? '<div class="status-banner">' + esc(r.message) + '</div>'
+            : '<div class="status-banner">Calling <strong>' + esc(r.visit.shortToken) + '</strong> (' + esc(r.visit.patientId && r.visit.patientId.name || 'Patient') + ')</div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + esc(e.message) + '</p>'; }
       };
 
       window.staffScanBooking = async function () {
         var code = document.getElementById('scanCodeInput').value.trim();
         var out = document.getElementById('staffResult');
-        if (!code) return;
+        if (!code) {
+          out.innerHTML = '<div class="status-banner" style="color:var(--bad);">Enter or scan a Booking Code (e.g. QRBK2026) first.</div>';
+          return;
+        }
         try {
           var d = await apiFetch('/api/v1/booking/staff/scan/' + encodeURIComponent(code));
           var a = d.appointment;
           out.innerHTML = '<div class="card" style="margin:0;">' +
-            '<strong>' + a.patientName + ' (' + a.age + 'y)</strong> · ' + a.status +
-            '<div class="muted">' + a.complaint + '</div>' +
-            '<button class="btn" style="margin-top:8px;" onclick="staffApproveCheckIn(\'' + a.id + '\')">Approve &amp; Issue OP Token</button>' +
+            '<strong>' + esc(a.patientName) + ' (' + esc(a.age) + 'y)</strong> · ' + esc(a.status) +
+            '<div class="muted">' + esc(a.complaint) + '</div>' +
+            '<button class="btn" style="margin-top:8px;" onclick="staffApproveCheckIn(\'' + esc(a.id) + '\')">Approve &amp; Issue OP Token</button>' +
             '</div>';
-        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + esc(e.message) + '</p>'; }
       };
 
       window.staffApproveCheckIn = async function (id) {
@@ -893,8 +1015,8 @@
           var r = await apiFetch('/api/v1/booking/staff/' + encodeURIComponent(id) + '/check-in', {
             method: 'POST', body: JSON.stringify({ skipOtpByStaff: true }),
           });
-          out.innerHTML = '<div class="status-banner"><span class="badge b-ok">CHECKED IN</span> Issued <strong>' + r.shortToken + '</strong> · Tracker: ' + r.trackerCode + '</div>';
-        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + e.message + '</p>'; }
+          out.innerHTML = '<div class="status-banner"><span class="badge b-ok">CHECKED IN</span> Issued <strong>' + esc(r.shortToken) + '</strong> · Tracker: ' + esc(r.trackerCode) + '</div>';
+        } catch (e) { out.innerHTML = '<p class="muted" style="color:var(--bad);">' + esc(e.message) + '</p>'; }
       };
     })();
   </script>

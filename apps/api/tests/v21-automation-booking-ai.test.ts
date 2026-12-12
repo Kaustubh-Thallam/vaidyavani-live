@@ -542,6 +542,12 @@ describe('V2.1 Automation: QR Booking, Voice Agent, Reception Scan, Doctor Avail
     expect(metricsRes.status).toBe(200);
     expect(metricsRes.body.rum.sampleCount).toBeGreaterThanOrEqual(1);
 
+    // Unmatched /api/* paths must return structured JSON 404 (never bare Express HTML 404)
+    const api404 = await request.get('/api/v1/nonexistent-endpoint-check');
+    expect(api404.status).toBe(404);
+    expect(api404.headers['content-type']).toContain('application/json');
+    expect(api404.body.error.code).toBe('API_ROUTE_NOT_FOUND');
+
     // Silence unused variable warning
     expect(await Appointment.countDocuments({ hospitalId })).toBeGreaterThanOrEqual(0);
     expect(await Patient.countDocuments({ hospitalId })).toBeGreaterThanOrEqual(1);
