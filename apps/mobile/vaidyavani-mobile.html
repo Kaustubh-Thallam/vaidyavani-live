@@ -179,14 +179,16 @@
     <!-- Backend Server URL Configuration Panel (Initially http://localhost:4000) -->
     <section id="cfgPanel" class="card hidden">
       <h2>Backend API Connection</h2>
-      <p class="muted" style="margin-bottom:8px;">Default points to local server. For Android Emulator use <code>http://10.0.2.2:4000</code>, or your PC LAN IP for real phones.</p>
+      <p class="muted" style="margin-bottom:8px;">
+        <strong>Frontend Web:</strong> <code>https://vaidyavani-live.vercel.app</code> (Local: <code>:5173</code>)<br/>
+        <strong>Backend API:</strong> <code>https://vaidyavani-live.onrender.com</code> (Local: <code>:4000</code> · Emulator: <code>http://10.0.2.2:4000</code>)
+      </p>
       <label for="apiUrlInput">Backend URL</label>
       <input id="apiUrlInput" type="url" value="http://localhost:4000" />
       <div class="chips">
         <button class="chip" type="button" onclick="setApiPreset('http://localhost:4000')">localhost:4000</button>
         <button class="chip" type="button" onclick="setApiPreset('http://10.0.2.2:4000')">Emulator 10.0.2.2</button>
-        <button class="chip" type="button" onclick="setApiPreset(window.location.protocol.startsWith('http') ? window.location.origin : 'http://localhost:4000')">Current Host</button>
-        <button class="chip" type="button" onclick="setApiPreset('https://vaidyavani-live.onrender.com')">Cloud Render</button>
+        <button class="chip" type="button" onclick="setApiPreset('https://vaidyavani-live.onrender.com')">Cloud Render Backend</button>
       </div>
       <div class="row2">
         <button class="btn btn-sec" type="button" onclick="pingServer()">Test Connection</button>
@@ -379,15 +381,18 @@
       const locHost = typeof window !== 'undefined' ? window.location.hostname : '';
       const locPort = typeof window !== 'undefined' ? window.location.port : '';
       const isLocalNonApiHost = /^(localhost|127\.0\.0\.1|0\.0\.0\.0)$/i.test(locHost) && locPort !== '4000';
-      const isHostedOrigin = /^https?:$/i.test(locProto) && !isLocalNonApiHost;
-      const DEFAULT_API = isHostedOrigin ? window.location.origin : 'http://localhost:4000';
+      const isVercelFrontend = /\.vercel\.app$/i.test(locHost);
+      const isHostedBackend = /^https?:$/i.test(locProto) && !isLocalNonApiHost && !isVercelFrontend;
+      const DEFAULT_API = isVercelFrontend
+        ? CLOUD_FALLBACK_API
+        : (isHostedBackend ? window.location.origin : 'http://localhost:4000');
 
       let savedApi = (localStorage.getItem(STORAGE_API) || '').trim();
-      if (savedApi && (/trycloudflare\.com/i.test(savedApi) || /^https?:\/\/(localhost|127\.0\.0\.1):(5500|5501|5173|3000|8000|8080)\b/i.test(savedApi))) {
+      if (savedApi && (/trycloudflare\.com/i.test(savedApi) || /\.vercel\.app/i.test(savedApi) || /^https?:\/\/(localhost|127\.0\.0\.1):(5500|5501|5173|3000|8000|8080)\b/i.test(savedApi))) {
         localStorage.removeItem(STORAGE_API);
         savedApi = '';
       }
-      if (isHostedOrigin && (!savedApi || savedApi.indexOf('localhost') !== -1 || savedApi.indexOf('127.0.0.1') !== -1)) {
+      if ((isHostedBackend || isVercelFrontend) && (!savedApi || savedApi.indexOf('localhost') !== -1 || savedApi.indexOf('127.0.0.1') !== -1)) {
         savedApi = DEFAULT_API;
       }
       let apiBase = (savedApi || DEFAULT_API).replace(/\/$/, '');
